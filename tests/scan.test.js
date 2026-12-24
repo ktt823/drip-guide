@@ -1,0 +1,14 @@
+const {test}=require('node:test'),eq=require('node:assert').deepStrictEqual,{Scan}=require('../app/src/main/assets/scan.js');
+const T=(name,text,want)=>test(name,()=>{const p=Scan.parse(text);eq(Object.fromEntries(Object.keys(want).map(k=>[k,p[k]])),want)});
+T('一般包裝','衣索比亞 耶加雪菲\n淺中焙\n內容量 10g\n粉水比 1:15\n水溫 90-92°C',{dose:10,ratio:15,temp:91,roast:'淺中焙'});
+T('全形與公克','１２公克±５％\n粉水比１：１６\n９２℃',{dose:12,ratio:16,temp:92});
+T('由水量推粉水比','10g/包 x 10包\n注水 150ml',{dose:10,ratio:15});
+T('水量用 g','每包11g 熱水 165g',{dose:11,ratio:15});
+T('時間不是粉水比','悶蒸 30 秒，總時間 1:45',{ratio:null});
+T('營養標示不是克數','每100公克 熱量 5大卡',{dose:null});
+T('焙度刻度不猜','淺焙 中焙 深焙',{roast:null});
+T('中深焙','中深焙',{roast:'中深焙'});T('中焙','中度烘焙',{roast:'中焙'});T('淺焙','淺烘焙',{roast:'淺焙'});T('深焙','深焙',{roast:'深焙'});
+T('英文','LIGHT ROAST 10 g Ratio 1:15.5 93°C',{dose:10,ratio:15.5,temp:93,roast:'淺焙'});
+T('medium light','Medium-Light Roast',{roast:'淺中焙'});
+T('度數','水溫88~92度',{temp:90});
+test('要看到兩次才鎖定，偶爾讀錯不影響',()=>{const k=Scan.tracker();k.add([{t:'10g',h:9},{t:'果丁丁',h:40}]);eq(k.get().dose,null);k.add([{t:'10g',h:9},{t:'果丁丁',h:40}]);k.add([{t:'16g',h:9}]);eq(k.get().dose,10);eq(k.names(),['果丁丁'])});

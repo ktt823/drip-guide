@@ -1,0 +1,376 @@
+'use strict';
+(()=>{
+const app=document.getElementById('app');
+/* ---------- 小工具 ---------- */
+const $=id=>document.getElementById(id);
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=(v,a,b,d)=>{v=v===''||v==null?NaN:Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d};
+const r5=v=>Math.round(v/5)*5;
+const pickOf=(v,list,d='')=>list.includes(v)?v:d;
+
+/* ---------- 咖啡與參數 ---------- */
+const ROAST={'淺焙':93,'淺中焙':91,'中焙':89,'中深焙':87,'深焙':84};
+const tempOf=r=>ROAST[r]||90;
+// 一包咖啡：ratio/temp 是這次要用的，miss 是包裝沒寫、先用常見值的欄位
+const bean=x=>{x=x||{};const roast=pickOf(x.roast,Object.keys(ROAST));return{
+  name:String(x.name??'').slice(0,80),shop:String(x.shop??'').slice(0,60),roast,
+  dose:num(x.dose,5,30,10),ratio:num(x.ratio,10,20,15),temp:num(x.temp,80,96,tempOf(roast)),
+  baseRatio:num(x.baseRatio??x.ratio,10,20,15),miss:Array.isArray(x.miss)?x.miss.filter(k=>['name','roast','dose','ratio','temp'].includes(k)):[]}};
+const cup=x=>({...bean(x),id:String(x.id||''),at:num(x.at,0,9e15,Date.now()),mode:pickOf(x.mode,['ice','cold'],'ice'),
+  status:pickOf(x.status,['brewing','done'],'done'),out:num(x.out,0,9e15,0),
+  rate:pickOf(x.rate,['good','ok','bad']),why:pickOf(x.why,['bitter','weak','sour','none']),note:String(x.note??'').slice(0,500)});
+const recipe=c=>{const W=c.dose*c.ratio,hot=r5(W*.6),ice=r5(W-hot),a=Math.min(r5(c.dose*3),r5(hot/2)),b=r5((a+hot)/2);
+  return{hot,ice,water:r5(W),wait:num(Math.round((100-c.temp)*.9)*10,30,180,90),
+    pour:[{at:0,g:a,lv:.13},{at:30,g:b,lv:.3},{at:60,g:hot,lv:.48}]}};
+const beanKey=c=>(c.shop+'|'+c.name).toLowerCase().replace(/\s+/g,'');
+const title=c=>c.name||(c.shop?c.shop+' 濾掛':'沒寫名字的濾掛');
+// 依評價推算同一包下次的參數
+function tune(l){
+  const n={temp:l.temp,ratio:l.ratio};
+  if(l.rate&&l.rate!=='good'){
+    if(l.mode==='ice'){if(l.why==='bitter')n.temp=num(l.temp-2,80,96);if(l.why==='weak'||l.why==='sour')n.temp=num(l.temp+2,80,96)}
+    else{if(l.why==='bitter')n.ratio=num(l.ratio+1,10,20);if(l.why==='weak')n.ratio=num(l.ratio-1,10,20)}
+  }
+  return n;
+}
+
+/* ---------- 紀錄：存在手機裡 ---------- */
+const N=window.Native||null; // 手機功能，見 MainActivity.kt 的 Bridge
+let logs={},drinkAt='07:30',skin='a',S={v:'home'},savedAt=0;
+function restore(text){
+  const m=JSON.parse(text||'{}');
+  if(/^\d\d:\d\d$/.test(m.drink))drinkAt=m.drink;
+  skin=pickOf(m.skin,['a','b'],'a');
+  for(const x of Object.values(m.logs||{})){const l=cup(x);if(/^[\w-]+$/.test(l.id))logs[l.id]=l}
+  return m;
+}
+const pack=()=>JSON.stringify({app:'drip-guide',v:1,drink:drinkAt,skin,logs,state:S,savedAt:Date.now()});
+const keep=()=>{const t=pack();try{N?N.save(t):localStorage.setItem('drip-guide',t)}catch(e){}};
+const list=()=>Object.values(logs).sort((a,b)=>b.at-a.at);
+const brewing=()=>list().find(l=>l.status==='brewing');
+const put=l=>{logs[l.id]=l;keep()};
+const drop=id=>{delete logs[id];keep()};
+const wearSkin=()=>{document.documentElement.dataset.skin=skin};
+
+/* ---------- 時間 ---------- */
+const H=36e5;
+const hm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const when=t=>{const a=new Date(),b=new Date(t);a.setHours(0,0,0,0);b.setHours(0,0,0,0);
+  const n=Math.round((b-a)/864e5);return (n===0?'今天 ':n===1?'明天 ':n===-1?'昨天 ':(b.getMonth()+1)+'/'+b.getDate()+' ')+hm(t)};
+const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+function plan(){
+  const [h,m]=drinkAt.split(':').map(Number),now=Date.now(),d=new Date();
+  d.setHours(h,m,0,0); if(d<=now)d.setDate(d.getDate()+1);
+  const drink=+d,left=(drink-now)/H;
+  if(left<6)return{k:'short',drink,left};
+  if(left>12)return{k:'early',drink,left,out:now+8*H,from:drink-10*H};
+  return{k:'ok',drink,left,out:drink};
+}
+
+/* ---------- 提示音 ---------- */
+let ac;
+const wake=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
+const beep=(n=2)=>{try{for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.22;
+  o.frequency.value=880;g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)}}catch(e){}try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}};
+
+/* ---------- 插圖 ---------- */
+const cube=(x,y,r)=>`<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-17" y="-17" width="34" height="34" rx="7" fill="#e6f9ff" opacity=".93"/><path d="M-10-10H8M-10-10V6" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M-17 9v1a7 7 0 0 0 7 7H10a7 7 0 0 0 7-7V-4L4 9z" fill="#7cc7e0" opacity=".55"/></g>`;
+const ices=cube(138,222,12)+cube(180,224,-14)+cube(150,186,-20)+cube(186,186,10);
+const bagOn=`<path d="M82 112h34l8-22h72l8 22h34v13h-38l-8-11h-64l-8 11H82z" fill="#f2b84b"/><path d="M122 92h76l-9 84q-1 7-8 7h-42q-7 0-8-7z" fill="#fff8ee"/><path d="M127 140h66l-4 36q-1 7-8 7h-42q-7 0-8-7z" fill="#6b3a22"/><path d="M178 92h20l-9 84q-1 7-8 7h-8z" fill="#23100a" opacity=".13"/>`;
+const kettle=`<path d="M250 26q-46-6-60 24" stroke="#d9dde0" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M246 8h74v64h-62q-10 0-10-10z" fill="#d9dde0"/><path d="M246 50h74v22h-62q-10 0-10-10z" fill="#9aa4aa"/>`;
+const scale=t=>`<ellipse cx="160" cy="300" rx="136" ry="7" fill="#000" opacity=".18"/><rect x="40" y="250" width="240" height="48" rx="10" fill="#fff"/><rect x="40" y="284" width="240" height="14" rx="7" fill="#23100a" opacity=".18"/><rect x="100" y="257" width="120" height="33" rx="6" fill="#23100a"/><text x="160" y="283" text-anchor="middle" font-size="26" font-weight="900" fill="#ffb199" font-family="inherit">${t}</text>`;
+const table=`<ellipse cx="160" cy="254" rx="96" ry="8" fill="#000" opacity=".2"/>`;
+function glass(o){ // level 0~1
+  const y=250-132*(o.level||0);
+  return `<clipPath id="g"><path d="M100 104h120l-12 138q-1 8-9 8h-78q-8 0-9-8z"/></clipPath>
+  <g clip-path="url(#g)"><rect x="96" y="100" width="130" height="152" fill="#fff" opacity=".38"/>
+  <rect x="96" y="${y}" width="130" height="152" fill="#4a1f10"/><rect x="96" y="${y}" width="130" height="7" fill="#a4582f"/>
+  ${o.ice?ices:''}<path d="M196 100h30v152h-42z" fill="#23100a" opacity=".12"/><path d="M116 116l8 104" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
+  <path d="M100 104h120l-12 138q-1 8-9 8h-78q-8 0-9-8z" fill="none" stroke="#fff" stroke-width="5"/>`;
+}
+function jar(o){
+  const y=246-126*(o.level||0);
+  return `<clipPath id="j"><rect x="106" y="96" width="108" height="154" rx="16"/></clipPath><g clip-path="url(#j)"><rect x="106" y="96" width="108" height="154" fill="#fff" opacity=".28"/>
+  ${o.level?`<rect x="100" y="${y}" width="120" height="140" fill="${o.dark?'#5b2914':'#a9def0'}" opacity="${o.dark?1:.8}"/>`:''}
+  ${o.bag?`<g transform="rotate(-7 160 200)"><rect x="126" y="158" width="68" height="76" rx="6" fill="#fff8ee"/><rect x="126" y="190" width="68" height="44" rx="6" fill="#6b3a22"/><path d="M126 166h68" stroke="#d8b98f" stroke-width="3" stroke-dasharray="6 5"/></g>`:''}
+  <path d="M190 96h30v154h-30z" fill="#23100a" opacity=".14"/><path d="M121 118v96" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
+  <rect x="106" y="96" width="108" height="154" rx="16" fill="none" stroke="#fff" stroke-width="5"/>${o.lid?'<rect x="100" y="76" width="120" height="28" rx="7" fill="#ff6b3d"/><rect x="100" y="92" width="120" height="12" rx="6" fill="#23100a" opacity=".2"/>':''}`;
+}
+function pic(o,crop){
+  let s='',v=crop||'0 0 320 308';
+  if(o.boil)s=`<ellipse cx="160" cy="276" rx="112" ry="9" fill="#000" opacity=".2"/><path d="M96 130H50q-22 0-22-28" stroke="#d9dde0" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M222 138q58 0 50 52t-44 40" stroke="#23100a" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M98 108h124l16 150q1 14-13 14H95q-14 0-13-14z" fill="#e8ecee"/><path d="M188 108h34l16 150q1 14-13 14h-34z" fill="#9aa4aa"/>${o.open?'<rect x="100" y="54" width="120" height="18" rx="9" fill="#c5ccd0" transform="rotate(-24 220 63)"/>':'<rect x="92" y="94" width="136" height="18" rx="9" fill="#c5ccd0"/><circle cx="160" cy="86" r="11" fill="#23100a"/>'}<path d="M134 ${o.open?90:62}q-14-16 0-30t0-28M172 ${o.open?92:62}q-14-16 0-30t0-28" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" opacity=".85"/>`;
+  else if(o.fridge)s=`<rect x="40" y="6" width="240" height="292" rx="18" fill="#eef3f5"/><rect x="58" y="24" width="204" height="256" rx="10" fill="#bfe6f3"/><path d="M58 24h204v26H58z" fill="#fff" opacity=".6"/><rect x="58" y="250" width="204" height="9" fill="#fff"/>${jar({level:.9,bag:1,lid:1,dark:1})}`;
+  else{
+    s=(o.lcd!=null?scale(o.lcd):table)+(o.jar?jar(o):glass(o))+(o.bagOn?bagOn:'');
+    if(o.stream)s+=(o.jar?'<path d="M160 46V150" stroke="#e6f9ff" stroke-width="9" stroke-linecap="round"/>':'<path d="M186 58q-24 20-25 78" stroke="#e6f9ff" stroke-width="8" fill="none" stroke-linecap="round"/>'+kettle);
+    if(o.tip)s+=`<path d="M192 50q-30 14-32 92" stroke="#4a1f10" stroke-width="13" fill="none" stroke-linecap="round"/><g transform="translate(236 34) rotate(-62)"><path d="M-42-46h84l-9 92h-66z" fill="#fff" opacity=".45"/><path d="M-42-46h84l-9 92h-66z" fill="none" stroke="#fff" stroke-width="5"/><path d="M-42-46L30 46H-33z" fill="#4a1f10"/></g>`;
+    if(o.off)s+=`<g transform="translate(0 -62)">${bagOn}</g>`;
+  }
+  return `<svg viewBox="${v}" aria-hidden="true">${s}</svg>`;
+}
+
+/* ---------- 步驟 ---------- */
+const END=100,HAND=10;
+const flow={
+ ice:(c,r)=>[
+  {h:'先煮一壺水',p:`至少 ${Math.ceil((r.hot+90)/50)*50}g，煮到大滾。煮的時候就做下一步。`,b:'開始煮了',o:{boil:1}},
+  {h:`秤 ${r.ice}g 冰塊`,p:`放進你要喝的杯子，家用冰塊大約 ${Math.max(2,Math.round(r.ice/18))} 顆。秤好先放旁邊。`,b:'冰塊好了',o:{ice:1,lcd:r.ice+' g'}},
+  {h:'濾掛包掛上另一個杯子',p:'撕開封口，把粉輕輕搖平。連杯子放上磅秤，按歸零。這杯不放冰塊。',b:'已經歸零',o:{bagOn:1,lcd:'0 g'}},
+  {k:'wait',h:'水滾後，開蓋放涼',p:`水一滾就關火，打開蓋子，再按開始。目標約 ${c.temp} 度，有溫度計就以它為準。`,o:{boil:1,open:1}},
+  {k:'pour'},
+  {h:'拿掉濾包',p:'最後幾滴不要等，也不要擠壓，直接丟掉。',b:'拿掉了',o:{level:.48,off:1}},
+  {h:'咖啡倒進冰塊杯',p:'一口氣倒進去，攪拌 10 秒。',b:'攪好了',o:{ice:1,level:.55,tip:1}},
+  {k:'taste',o:{ice:1,level:.85}}],
+ cold:(c,r)=>[
+  {h:'濾掛包整包放進瓶子',p:'用乾淨、有蓋的瓶子。拆掉外袋就好，裡面的濾包不要撕開，紙耳朵壓平。',b:'放進去了',o:{jar:1,bag:1}},
+  {h:'放上磅秤，按歸零',p:'瓶子和濾包一起放上去，蓋子先不要蓋。',b:'已經歸零',o:{jar:1,bag:1,lcd:'0 g'}},
+  {h:`倒冷開水到 ${r.water}g`,p:'用可以直接喝的冷水。濾包浮起來就用乾淨湯匙壓一下。',b:'倒好了',o:{jar:1,bag:1,level:.9,stream:1,lcd:r.water+' g'}},
+  {h:'蓋緊，輕輕搖 10 下',p:'讓咖啡粉全部濕透。',b:'搖好了',o:{jar:1,bag:1,level:.9,lid:1,dark:1}},
+  {k:'fridge',h:'放進冰箱冷藏',o:{fridge:1}},
+  {k:'night',o:{fridge:1}},
+  {h:'拿掉濾包',p:'夾出來直接丟掉，不要擠壓。蓋上蓋子輕輕晃幾下。',b:'拿掉了',o:{jar:1,level:.85,dark:1}},
+  {k:'taste',o:{ice:1,level:.85}}]
+};
+const OUT=6,LAST=7,CROP='56 76 208 190';
+const MODE={ice:'冰手沖',cold:'冷泡'},RATE={good:'好喝',ok:'普通',bad:'不好喝','':'還沒評分'},WHY={bitter:'太苦或太澀',weak:'太淡',sour:'太酸',none:''};
+
+/* ---------- 狀態 ---------- */
+let said='',seg=-1,rung=false,all=false,gone=null,eye=null;
+const btn=(id,t,c='go',x='')=>`<button type="button" id="${id}" class="${c}" ${x}>${t}</button>`;
+const act=(a,id,t,c='link')=>`<button type="button" data-a="${a}" data-id="${id}" class="${c}">${t}</button>`;
+const nice=s=>s%60?(s>60?Math.floor(s/60)+' 分 ':'')+s%60+' 秒':s/60+' 分鐘';
+const params=l=>{const r=recipe(l);return l.mode==='ice'?`粉 ${l.dose}g，熱水 ${r.hot}g，冰塊 ${r.ice}g，約 ${l.temp} 度`:`粉 ${l.dose}g，冷水 ${r.water}g`};
+
+/* ---------- 首頁 ---------- */
+function planHTML(){
+  const p=plan(),h=Math.floor(p.left),m=Math.floor((p.left-h)*60);
+  if(p.k==='short')return `<p>只剩 ${h} 小時 ${m} 分，冷泡不夠久。今晚不用準備，起床直接做冰手沖。</p>`+btn('goIce','改走冰手沖','sub');
+  if(p.k==='early')return `<p>現在有點早，${when(p.from)} 再開始，起床就能喝。想先做也行，${when(p.out)} 要記得拿掉濾包。</p>`+btn('goCold','現在就泡');
+  return `<p>現在泡，${when(p.out)} 剛好可以喝。</p>`+btn('goCold','開始冷泡');
+}
+function brewHTML(b){
+  const n=Date.now(),old=n-b.at>24*H;
+  const t=old?'已經泡超過 24 小時，建議倒掉重做。':n<b.at+6*H?`正在冰箱裡泡，${when(b.out)} 拿掉濾包就能喝。`:`泡好了，最晚 ${when(Math.max(b.out,b.at+12*H))} 前拿掉濾包。`;
+  return `<p>${esc(title(b))}${t}</p>`+(old?'':act('open',b.id,'拿出來了','go'))+act('toss',b.id,'倒掉了，重新做一瓶','sub');
+}
+function logHTML(){
+  const a=list().filter(l=>l.status==='done'),n=all?a.length:6;
+  return `<h2>喝過的咖啡</h2><p style="margin-top:8px">紀錄存在這支手機裡。換手機前先匯出備份。</p>`+
+   (gone?`<p class="note" style="margin-top:14px">已刪除「${esc(title(gone))}」 ${btn('undo','復原','link')}</p>`:'')+
+   (a.length?`<ul>${a.slice(0,n).map(l=>`<li><h3>${esc(title(l))}</h3><span class="r ${l.rate}">${RATE[l.rate]}</span>
+    <p>${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}<br>${params(l)}${l.why&&WHY[l.why]?`<br>${WHY[l.why]}`:''}${l.note?`<br>${esc(l.note)}`:''}</p>
+    <div class="do">${act('again',l.id,'再泡這包')}${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('del',l.id,'刪除')}</div></li>`).join('')}</ul>${a.length>n?btn('all',`看全部 ${a.length} 杯`,'sub'):''}`
+   :`<p style="margin-top:14px">還沒有紀錄。泡完第一杯，咖啡名稱、參數和你的評價就會出現在這裡。</p>`)+`<div class="do tools">${btn('skin','換外觀','link')}${btn('export','匯出備份','link')}${btn('import','匯入備份','link')}</div>${said?`<p class="note" role="status">${esc(said)}</p>`:''}`;
+}
+function home(){
+  const b=brewing(),u=list().find(l=>l.status==='done'&&!l.rate&&Date.now()-l.at<48*H);
+  app.innerHTML=`<main class="home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="txt"><div class="num" aria-hidden="true">10<small>分鐘</small></div><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${btn('goIce2','開始冰手沖')}${u?`<p>${esc(title(u))}還沒評分。</p>${act('rate',u.id,'說說好不好喝','sub')}`:''}</div></section>
+  <section class="night">${pic({jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}<div class="txt"><div class="num" aria-hidden="true">8<small>小時</small></div><h2>明早再喝</h2>${b?brewHTML(b):`<p>用冷泡，不要熱沖後冰到隔天，那樣容易變苦澀。</p><label for="drink">幾點要喝<input type="time" id="drink" value="${drinkAt}"></label><div id="plan" class="txt">${planHTML()}</div>`}</div></section>
+  <section class="log">${logHTML()}</section></main>`;
+}
+
+/* ---------- 選咖啡、讀包裝、確認參數 ---------- */
+const shell=(inner,left,cls='form')=>{app.innerHTML=`<main class="step ${S.mode==='ice'?'ice':'night'}"><div class="bar">${btn('quit','回首頁','link')}</div><div class="main ${cls}">${left}<div class="txt">${inner}</div></div></main>`};
+function pick(){
+  const seen={},old=list().filter(l=>l.name&&!seen[beanKey(l)]&&(seen[beanKey(l)]=1)).slice(0,4);
+  shell(`<h2 tabindex="-1">這次泡哪一包？</h2>${S.err?`<p class="note" role="alert">${esc(S.err)}</p>`:'<p>掃包裝上有寫克數和沖煮建議的那一面。</p>'}
+   ${btn('scan','掃描包裝')}${btn('manual','沒有包裝，自己填','sub')}
+   ${old.length?`<div class="old"><p>或選喝過的</p>${old.map(l=>act('use',l.id,`${esc(title(l))}<br><small>${esc([l.shop,l.roast,'上次'+(l.rate?RATE[l.rate]:'沒評分')].filter(Boolean).join('，'))}</small>`,'x')).join('')}</div>`:''}`,pic(S.mode==='ice'?{bagOn:1}:{jar:1,bag:1},CROP));
+}
+/* 掃描：鏡頭畫面在網頁底下，手機每秒送來幾次讀到的字 */
+const FIND={dose:['克數',v=>v+' g'],ratio:['粉水比',v=>'1:'+v],temp:['水溫',v=>v+' 度'],roast:['焙度',v=>v]};
+function scan(){
+  document.documentElement.classList.add('live');
+  if(!eye){eye={t:Scan.tracker(),got:{},zoom:2,torch:false};N&&N.scanStart()}
+  app.innerHTML=`<main class="scan"><div class="bar">${btn('back','返回','link')}</div><div class="aim" id="aim" aria-label="鏡頭畫面，點一下對焦"></div>
+  <div class="sheet"><h2 tabindex="-1">對著包裝慢慢移動</h2><p id="hint">離 20 公分左右，反光就斜一點。不用按快門，讀到會自己打勾。</p><dl class="find" id="find">${findHTML()}</dl>
+  <div class="cam">${btn('torch','補光','sub','aria-pressed="false"')}${btn('zoom','放大 2 倍','sub')}${btn('gallery','選照片','sub')}</div>${btn('done','用讀到的資料')}</div></main>`;
+}
+const findHTML=()=>Object.entries(FIND).map(([k,[t,f]])=>{const v=eye.got[k];return `<div class="${v!=null?'hit':''}"><dt>${t}</dt><dd>${v!=null?esc(f(v)):'找找看'}</dd></div>`}).join('');
+function sawLines(lines){
+  if(S.v!=='scan'||!eye)return;
+  eye.t.add(lines);const g=eye.t.get(),n=Object.keys(FIND).filter(k=>g[k]!=null).length,was=Object.keys(FIND).filter(k=>eye.got[k]!=null).length;
+  eye.got=g;$('find').innerHTML=findHTML();
+  if(n>was)beep(1);
+  if(n===4&&!eye.end)eye.end=setTimeout(finishScan,700);
+}
+function stopScan(){if(eye){clearTimeout(eye.end);eye=null;N&&N.scanStop()}document.documentElement.classList.remove('live')}
+function finishScan(){
+  if(!eye)return;const t=eye.t,g=t.get(),names=t.names(),flat=Scan.norm(t.text()).replace(/\s+/g,'').toLowerCase();stopScan();
+  const old=list().find(l=>l.name.length>1&&flat.includes(Scan.norm(l.name).replace(/\s+/g,'').toLowerCase()));
+  const lost=['dose','ratio','temp','roast'].filter(k=>g[k]==null);if(!old&&!names.length&&lost.length===4){S={v:'pick',mode:S.mode,err:'沒有讀到字。換個亮一點的地方再掃一次，或自己填。'};return show()}
+  openEdit(bean({name:old?old.name:names[0]||'',shop:old?old.shop:'',roast:g.roast||'',dose:g.dose??10,ratio:g.ratio??15,temp:g.temp??tempOf(g.roast),miss:lost}),'photo',old?[]:names);
+}
+// 帶入同一包、同一種做法的上次評價
+function openEdit(c,from,names=[]){
+  let tip='';const k=beanKey(c),l=c.name&&list().find(x=>x.mode===S.mode&&x.rate&&beanKey(x)===k);
+  if(l){const n=tune(l);
+    if(S.mode==='ice'){tip=n.temp<l.temp?`上次說${WHY[l.why]}，這次水溫降到 ${n.temp} 度。`:n.temp>l.temp?`上次說${WHY[l.why]}，這次水溫升到 ${n.temp} 度。`:l.rate==='good'?'上次你說好喝，照上次的參數。':'沿用上次的參數。'}
+    else tip=n.ratio>l.ratio?'上次說太苦或太澀，這次水多一點。':n.ratio<l.ratio?'上次說太淡，這次水少一點。':l.rate==='good'?'上次你說好喝，照上次的參數。':'沿用上次的參數。';
+    c={...c,temp:n.temp,ratio:n.ratio,dose:l.dose,miss:[]};
+  }
+  S={v:'edit',mode:S.mode,c,from,tip,names};show();
+}
+const miss=k=>S.c.miss.includes(k)?`<small id="m-${k}">沒讀到，先用常見值</small>`:'';
+const sumHTML=()=>{const c=bean(S.c),r=recipe(c);return (S.mode==='ice'?[['熱水',r.hot+'g'],['冰塊',r.ice+'g'],['第一次倒',r.pour[0].g+'g'],['開蓋放涼',mmss(r.wait)]]:[['冷開水',r.water+'g'],['冷藏','8 到 12 小時']]).map(x=>`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')};
+function edit(){
+  const c=S.c,f=(k,t,a,b,st,u)=>`<label for="c-${k}">${t}<input class="fld" id="c-${k}" data-k="${k}" type="number" inputmode="decimal" min="${a}" max="${b}" step="${st}" value="${esc(c[k])}">${miss(k)}</label>`;
+  shell(`<h2 tabindex="-1">${S.from==='photo'?'我讀到這些，對嗎？':S.from==='old'?'再泡這包':'填一下包裝上的字'}</h2>${S.tip?`<p class="note">${esc(S.tip)}</p>`:''}
+  <form class="txt" id="f"><label for="c-name">咖啡名稱<input class="fld" id="c-name" data-k="name" maxlength="80" value="${esc(c.name)}">${c.miss.includes('name')?'<small id="m-name">沒讀到，填了才能記住你的口味</small>':''}</label>
+  ${(S.names||[]).length>1?`<div class="chips"><small>名稱不對？點一個換掉</small>${S.names.map((n,i)=>`<button type="button" class="chip" data-n="${i}">${esc(n)}</button>`).join('')}</div>`:''}
+  <label for="c-shop">店家或品牌<input class="fld" id="c-shop" data-k="shop" maxlength="60" value="${esc(c.shop)}"></label>
+  <div class="two">${f('dose','咖啡粉（g）',5,30,.5)}${f('ratio','粉水比 1 比',10,20,.1)}
+  <label for="c-roast">焙度<select class="fld" id="c-roast" data-k="roast"><option value="">不知道</option>${Object.keys(ROAST).map(r=>`<option ${r===c.roast?'selected':''}>${r}</option>`).join('')}</select>${c.miss.includes('roast')?'<small id="m-roast">沒讀到</small>':''}</label>
+  ${S.mode==='ice'?f('temp','水溫（度）',80,96,1):''}</div></form>
+  <dl class="sum" id="sum" aria-live="polite">${sumHTML()}</dl>${btn('begin','參數對，開始做')}${btn('repick','換一包','sub')}`,
+  pic(S.mode==='ice'?{ice:1,level:.85}:{jar:1,bag:1,level:.9,lid:1,dark:1},CROP));
+}
+
+/* ---------- 引導步驟 ---------- */
+function step(){
+  const c=S.c,R=recipe(c),L=flow[S.v](c,R),s=L[S.i],P=R.pour,el=S.t0?Math.floor((Date.now()-S.t0)/1000):0;
+  let o=s.o,h=s.h,p=s.p||'',clock='',acts='',extra='';
+  if(s.k==='wait'){
+    const r=Math.max(0,R.wait-el);
+    if(!S.t0)acts=btn('start',`水滾了，放涼 ${nice(R.wait)}`);
+    else if(r){clock=mmss(r);h='等水降溫';p='時間到會響一聲。杯子和濾掛包先放上磅秤，確認是 0。';acts=btn('next','不等了，下一步','sub')}
+    else{h='水可以用了';p='確認磅秤顯示 0，水壺拿在手上。';acts=btn('next','準備倒水')}
+  }else if(s.k==='pour'){
+    if(!S.t0){h='拿好水壺，按下就倒';p='分三次倒，每次倒到畫面上的克數就停。水流細一點，倒在中間。';acts=btn('start','開始倒水');o={bagOn:1,lcd:'0 g'}}
+    else{
+      const n=now(P,el),q=P[n],nx=P[n+1],pouring=el<q.at+HAND;
+      h=pouring?`慢慢倒到 ${q.g}g`:'停，不要倒水';
+      p=nx?`下一次倒到 ${nx.g}g`:'最後一次了，等它滴完';
+      clock=mmss((nx?nx.at:END)-el);
+      o={bagOn:1,stream:pouring,level:q.lv,lcd:q.g+' g'};
+      acts=btn('start','重新計時','sub');
+    }
+  }else if(s.k==='fridge'){const q=plan();
+    p=`放好再按，我會記下時間。${when(q.k==='short'?Date.now()+8*H:q.out)} 拿出來。`;acts=btn('fridge','放進冰箱了');
+  }else if(s.k==='night'){
+    h=`${when(logs[S.id].out)} 拿出來`;
+    p=S.rang?'鬧鐘設好了，到時候手機會響。拿出來時打開 App，接著做最後兩步。':'按一下，我幫你在手機的時鐘裡設好鬧鐘。';
+    acts=(S.rang?btn('home','完成，回首頁'):btn('alarm',`設 ${hm(logs[S.id].out)} 的鬧鐘`)+btn('home','不用鬧鐘','sub'))+btn('next','我已經拿出來了','sub');
+  }else if(s.k==='taste'){
+    const l=logs[S.id];
+    if(!l.rate){h='好喝嗎？';p=`先喝幾口${esc(title(l))}再回答。${S.v==='cold'?'加冰塊也可以，今天喝完。':''}`;
+      acts=btn('r-good','好喝')+btn('r-ok','普通','sub')+btn('r-bad','不好喝','sub')}
+    else if(l.rate!=='good'&&!l.why){h='哪裡不對？';p='選最明顯的一個。';
+      acts=btn('w-bitter',WHY.bitter,'sub')+btn('w-weak',WHY.weak,'sub')+btn('w-sour',WHY.sour,'sub')+btn('w-none','說不上來','sub')}
+    else{
+      const n=tune(l),r=recipe({...l,...n});h='記好了';
+      p=l.rate==='good'?'下次泡這包，會用一樣的參數。':
+        n.temp!==l.temp?`下次泡這包，水溫從 ${l.temp} 度改成 ${n.temp} 度，開蓋放涼 ${nice(r.wait)}。`:
+        n.ratio!==l.ratio?`下次泡這包，冷開水從 ${recipe(l).water}g 改成 ${r.water}g。`:
+        l.why==='none'?'這次先不改參數。下次喝出哪裡不對再告訴我。':
+        l.mode==='cold'&&l.why==='sour'?'參數先不改，下次多冰兩小時，泡滿 10 小時以上。':'參數已經調到底了，可能是這包豆子不合你的口味。';
+      if(!l.name)p+=' 這包沒有填名稱，下次認不出來，要自己選這筆再泡。';
+      extra=`<label for="note">想記下來的話<textarea class="fld" id="note" maxlength="500" placeholder="例如：有柑橘味，冰塊再少一點">${esc(l.note)}</textarea></label>`;
+      acts=btn('home','存好，回首頁')+btn('redo','按錯了，重選','sub');
+    }
+  }else acts=btn('next',s.b);
+  app.innerHTML=`<main class="step ${S.v==='ice'?'ice':'night'}" style="--lv:${((S.i+1)/L.length).toFixed(3)}"><div class="bar">${btn('back',S.jump?'回首頁':'上一步','link')}<ol aria-label="第 ${S.i+1} 步，共 ${L.length} 步">${L.map((_,i)=>`<li class="${i<=S.i?'on':''}"></li>`).join('')}</ol>${S.jump?'':btn('quit','離開','link')}</div>
+  <div class="main go-step">${pic(o)}<div class="txt">${o.lcd?`<div class="lcd" aria-hidden="true">${o.lcd}</div>`:''}<div class="txt" aria-live="polite"><h2 tabindex="-1">${h}</h2><p>${p}</p></div>${clock?`<div class="clock" id="clock" role="timer">${clock}</div>`:''}${extra}<div class="acts">${acts}</div></div></div></main>`;
+}
+const now=(P,el)=>{let n=0;P.forEach((x,i)=>{if(el>=x.at)n=i});return n};
+const VIEW={home,pick,scan,edit,ice:step,cold:step};
+function show(focus=true){if(S.v!=='scan')stopScan();N&&N.keepOn(S.v!=='home');VIEW[S.v]();keep();if(focus){scrollTo(0,0);const h=app.querySelector('h2[tabindex]');if(h)h.focus({preventScroll:true})}}
+function go(v,i,x={}){S={v,i,mode:v,c:S.c,id:S.id,t0:0,...x};seg=-1;rung=false;show()}
+const goHome=()=>{S={v:'home'};show()};
+const newLog=(mode,x)=>{const id=S.id||'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.id=id;put(cup({...bean(S.c),miss:[],id,at:Date.now(),mode,...x}))};
+
+/* ---------- 操作 ---------- */
+const press={
+  goIce:()=>{S={v:'pick',mode:'ice'};show()},goIce2:()=>press.goIce(),goCold:()=>{S={v:'pick',mode:'cold'};show()},
+  scan:()=>{S={v:'scan',mode:S.mode};show()},done:finishScan,gallery:()=>N&&N.pickImage(),
+  torch:()=>{eye.torch=!eye.torch;N&&N.torch(eye.torch);$('torch').setAttribute('aria-pressed',eye.torch)},
+  zoom:()=>{eye.zoom=eye.zoom>=3?1:eye.zoom+1;N&&N.zoom(eye.zoom);$('zoom').textContent=`放大 ${eye.zoom} 倍`},
+  skin:()=>{skin=skin==='a'?'b':'a';wearSkin();keep();home()},
+  export:()=>N&&N.exportLogs(pack()),import:()=>N&&N.importLogs(),
+  alarm:()=>{const d=new Date(logs[S.id].out);if(!N||N.alarm(d.getHours(),d.getMinutes(),'冷泡咖啡好了，拿掉濾包')){S.rang=true;show()}else{const p=app.querySelector('.go-step p');p.textContent='這支手機沒辦法代設，請自己到時鐘設一個。'}},
+  manual:()=>{S={v:'edit',mode:S.mode,c:bean({}),from:'hand',tip:''};show()},repick:()=>{S={v:'pick',mode:S.mode};show()},
+  begin:()=>{const bad=[...document.querySelectorAll('#f input[type=number]')].find(e=>!e.value||+e.value<+e.min||+e.value>+e.max);
+    if(bad){bad.focus();bad.reportValidity();$('sum').scrollIntoView({block:'nearest'});return}
+    S.c=bean(S.c);S.id='';go(S.mode,0)},
+  next:()=>{if(S.v==='cold'&&S.i===OUT&&logs[S.id])put({...logs[S.id],status:'done'});go(S.v,S.i+1,{jump:S.jump})},
+  back:()=>{if(S.v==='pick'||S.v==='home')return goHome();if(S.v==='scan'||S.v==='edit'){S={v:'pick',mode:S.mode};return show()}if(S.jump)return goHome();if(S.i)return go(S.v,S.i-1);S={v:'edit',mode:S.v,c:S.c,from:'old',tip:''};show()},
+  home:goHome,quit:goHome,
+  start:()=>{S.t0=Date.now();seg=0;rung=false;step();keep()},
+  fridge:()=>{const p=plan(),n=Date.now();newLog('cold',{status:'brewing',out:p.k==='short'?n+8*H:p.out});go('cold',5)},
+  redo:()=>{put({...logs[S.id],rate:'',why:''});show()},
+  all:()=>{all=true;home()},undo:()=>{put(gone);gone=null;home()}
+};
+const on={
+  open:l=>{S={c:bean(l),id:l.id};go('cold',OUT,{jump:true})},
+  toss:l=>{drop(l.id);home()},
+  rate:l=>{if(l.rate)put({...l,rate:'',why:''});S={c:bean(l),id:l.id};go(l.mode,LAST,{jump:true})},
+  again:l=>{S={mode:l.mode};openEdit({...bean(l),ratio:l.baseRatio},'old')},
+  use:l=>openEdit({...bean(l),ratio:l.baseRatio},'old'),
+  del:l=>{gone=l;drop(l.id);home()}
+};
+app.addEventListener('click',e=>{
+  if(e.target.id==='aim'){N&&N.focus(e.clientX/innerWidth,e.clientY/innerHeight);const a=e.target;a.style.setProperty('--x',e.offsetX+'px');a.style.setProperty('--y',e.offsetY+'px');a.classList.remove('tap');void a.offsetWidth;a.classList.add('tap');return}
+  const b=e.target.closest('button');if(!b)return;wake();said='';
+  if(b.dataset.n){S.c={...S.c,name:S.names[b.dataset.n],miss:S.c.miss.filter(x=>x!=='name')};$('c-name').value=S.c.name;return}
+  if(b.dataset.a){const l=logs[b.dataset.id];if(l)on[b.dataset.a](l);return}
+  const l=logs[S.id];
+  if(b.id.startsWith('r-')){put({...l,rate:b.id.slice(2),why:''});show()}
+  else if(b.id.startsWith('w-')){put({...l,why:b.id.slice(2)});show()}
+  else if(press[b.id])press[b.id]();
+});
+app.addEventListener('submit',e=>{e.preventDefault();press.begin()});
+let noteT;
+app.addEventListener('input',e=>{
+  const t=e.target,k=t.dataset.k;
+  if(t.id==='drink'){if(/^\d\d:\d\d$/.test(t.value)){drinkAt=t.value;keep();$('plan').innerHTML=planHTML()}}
+  else if(t.id==='note'){const id=S.id,v=t.value;logs[id]={...logs[id],note:v};keep();clearTimeout(noteT);noteT=setTimeout(()=>logs[id]&&put(logs[id]),700)}
+  else if(k){
+    S.c={...S.c,[k]:t.value,miss:S.c.miss.filter(x=>x!==k)};const m=$('m-'+k);if(m)m.remove();
+    if(k==='ratio')S.c.baseRatio=t.value;
+    if(k==='roast'&&$('c-temp')&&(S.c.miss.includes('temp')||S.from==='hand')&&!S.hot){S.c.temp=tempOf(t.value);$('c-temp').value=S.c.temp}
+    if(k==='temp')S.hot=true;
+    $('sum').innerHTML=sumHTML();
+  }
+});
+let last=-1,ticks=0;
+setInterval(()=>{
+  if(S.v==='home'){if(++ticks%150===0){const p=$('plan');if(p&&!p.contains(document.activeElement))p.innerHTML=planHTML()}return}
+  if(!S.t0)return;
+  const el=Math.floor((Date.now()-S.t0)/1000);if(el===last)return;last=el;
+  const R=recipe(S.c),P=R.pour,k=flow[S.v](S.c,R)[S.i].k,c=$('clock');
+  if(k==='wait'){const r=R.wait-el;if(r>0){if(c)c.textContent=mmss(r)}else if(!rung){rung=true;beep(3);step()}}
+  if(k==='pour'){
+    if(el>=END){beep(3);newLog('ice',{status:'done'});go(S.v,S.i+1);return}
+    const n=now(P,el),key=n*2+(el>=P[n].at+HAND?1:0);
+    if(key!==seg){if(key>seg)beep(key%2?1:2);seg=key;step()}
+    else if(c)c.textContent=mmss((P[n+1]?P[n+1].at:END)-el);
+  }
+},200);
+
+/* ---------- 手機送來的事件（Bridge 呼叫） ---------- */
+window.fromNative=(type,x)=>{
+  if(type==='lines')sawLines(x);
+  else if(type==='image'){if(S.v==='scan'){const L=x||[];eye.t=Scan.tracker();eye.t.add(L);eye.t.add(L);finishScan()}}
+  else if(type==='scanError'){S={v:'pick',mode:S.mode||'ice',err:x};show()}
+  else if(type==='insets'){const s=document.documentElement.style;s.setProperty('--st',x.t+'px');s.setProperty('--sb',x.b+'px')}
+  else if(type==='said'){said=x;if(S.v==='home')home()}
+  else if(type==='import'){try{const n=Object.keys(logs).length;restore(x);wearSkin();keep();said=`匯入完成，多了 ${Object.keys(logs).length-n} 筆紀錄。`}catch(e){said='這個檔案不是咖啡紀錄的備份。'}if(S.v==='home')home()}
+};
+// 返回鍵：回 false 代表已經在首頁，讓系統關閉 App
+window.onBack=()=>{if(S.v==='home')return false;press.back();return true};
+
+/* ---------- 啟動：20 分鐘內被系統關掉就接著做 ---------- */
+{
+  let m={};try{m=restore(N?N.load():localStorage.getItem('drip-guide'))}catch(e){}
+  const d=m.state||{},mode=pickOf(d.mode,['ice','cold']);
+  if(mode&&Date.now()-m.savedAt<20*6e4){
+    if(d.v==='pick'||d.v==='scan')S={v:'pick',mode};
+    else if(d.v==='edit'&&d.c)S={v:'edit',mode,c:bean(d.c),from:pickOf(d.from,['photo','old','hand'],'hand'),tip:String(d.tip||''),names:Array.isArray(d.names)?d.names.map(String):[]};
+    else if((d.v==='ice'||d.v==='cold')&&d.c&&Number.isInteger(d.i)&&d.i>=0&&d.i<=LAST&&(!(d.v==='ice'?d.i===LAST:d.i>4)||logs[d.id]))
+      S={v:d.v,mode:d.v,i:d.i,c:bean(d.c),id:logs[d.id]?d.id:'',t0:num(d.t0,0,9e15,0),jump:!!d.jump,rang:!!d.rang};
+  }
+  wearSkin();show(false);
+}
+
+})();
