@@ -14,8 +14,19 @@ jobs:
       - run: node --test tests/*.test.js
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21, cache: gradle }
-      - run: ./gradlew --no-daemon lintDebug assembleDebug
+      # 有設定密鑰就直接出簽好章的 APK；沒有就出未簽章的，另外簽
+      - name: 準備簽章金鑰
+        env:
+          KEY: ${{ secrets.DRIP_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.DRIP_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEY" ] || exit 0
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/drip.p12"
+          echo "DRIP_KEYSTORE=$RUNNER_TEMP/drip.p12" >> "$GITHUB_ENV"
+          echo "DRIP_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+      - run: ./gradlew --no-daemon lintRelease assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: drip-guide-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: drip-guide
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

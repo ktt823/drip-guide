@@ -25,6 +25,8 @@ node tests/flow.js
 ./gradlew assembleDebug
 ```
 
-正式版簽章用環境變數 `DRIP_KEYSTORE`（金鑰檔路徑）和 `DRIP_KEYSTORE_PASSWORD`。金鑰不進版本庫，遺失就不能更新已安裝的 App。
+推上 GitHub 會自動打包。在存放庫的 Settings、Secrets and variables、Actions 設好 `DRIP_KEYSTORE_BASE64` 和 `DRIP_KEYSTORE_PASSWORD`，出來的就是簽好章、可以直接安裝的 APK。
+
+在自己電腦打包時，正式版簽章用環境變數 `DRIP_KEYSTORE`（金鑰檔路徑）和 `DRIP_KEYSTORE_PASSWORD`。金鑰不進版本庫，遺失就不能更新已安裝的 App。
 
 標題字型是 Noto Sans TC 的子集，授權見 `licenses/`。
