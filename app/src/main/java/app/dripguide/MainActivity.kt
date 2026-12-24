@@ -8,12 +8,14 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.AlarmClock
 import android.util.AtomicFile
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -72,6 +74,15 @@ class MainActivity : ComponentActivity() {
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = assets.shouldInterceptRequest(r.url)
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true // 只看 App 自己的頁面
                 override fun onPageFinished(v: WebView, url: String) { pageReady = true; send("insets", insets) }
+
+                /** 網頁引擎當掉或被系統收走時，重開畫面，不要讓整個 App 跟著關掉。短時間內連續當掉就放棄。 */
+                override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    pageReady = false
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastGone < 10_000) finish() else recreate()
+                    lastGone = now
+                    return true
+                }
             }
             addJavascriptInterface(Bridge(), "Native")
         }
@@ -101,6 +112,8 @@ class MainActivity : ComponentActivity() {
         web.destroy()
         super.onDestroy()
     }
+
+    private companion object { var lastGone = -10_000L }
 
     /** json 必須已經是合法的 JSON 文字 */
     private fun send(type: String, json: String) = runOnUiThread {
