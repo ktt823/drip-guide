@@ -75,36 +75,36 @@ const beep=(n=2)=>{try{for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.c
   o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)}}catch(e){}try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}};
 
 /* ---------- 插圖 ---------- */
-const cube=(x,y,r)=>`<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-17" y="-17" width="34" height="34" rx="7" fill="#e6f9ff" opacity=".93"/><path d="M-10-10H8M-10-10V6" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M-17 9v1a7 7 0 0 0 7 7H10a7 7 0 0 0 7-7V-4L4 9z" fill="#7cc7e0" opacity=".55"/></g>`;
+const cube=(x,y,r)=>`<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-17" y="-17" width="34" height="34" rx="7" fill="#f0f5f6" opacity=".93"/><path d="M-10-10H8M-10-10V6" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M-17 9v1a7 7 0 0 0 7 7H10a7 7 0 0 0 7-7V-4L4 9z" fill="#a3bcc3" opacity=".55"/></g>`;
 const ices=cube(138,222,12)+cube(180,224,-14)+cube(150,186,-20)+cube(186,186,10);
-const bagOn=`<path d="M82 112h34l8-22h72l8 22h34v13h-38l-8-11h-64l-8 11H82z" fill="#f2b84b"/><path d="M122 92h76l-9 84q-1 7-8 7h-42q-7 0-8-7z" fill="#fff8ee"/><path d="M127 140h66l-4 36q-1 7-8 7h-42q-7 0-8-7z" fill="#6b3a22"/><path d="M178 92h20l-9 84q-1 7-8 7h-8z" fill="#23100a" opacity=".13"/>`;
+const bagOn=`<path d="M82 112h34l8-22h72l8 22h34v13h-38l-8-11h-64l-8 11H82z" fill="#d3b98a"/><path d="M122 92h76l-9 84q-1 7-8 7h-42q-7 0-8-7z" fill="#f8f4ed"/><path d="M127 140h66l-4 36q-1 7-8 7h-42q-7 0-8-7z" fill="#6a5042"/><path d="M178 92h20l-9 84q-1 7-8 7h-8z" fill="#2b221e" opacity=".13"/>`;
 const kettle=`<path d="M250 26q-46-6-60 24" stroke="#d9dde0" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M246 8h74v64h-62q-10 0-10-10z" fill="#d9dde0"/><path d="M246 50h74v22h-62q-10 0-10-10z" fill="#9aa4aa"/>`;
-const scale=t=>`<ellipse cx="160" cy="300" rx="136" ry="7" fill="#000" opacity=".18"/><rect x="40" y="250" width="240" height="48" rx="10" fill="#fff"/><rect x="40" y="284" width="240" height="14" rx="7" fill="#23100a" opacity=".18"/><rect x="100" y="257" width="120" height="33" rx="6" fill="#23100a"/><text x="160" y="283" text-anchor="middle" font-size="26" font-weight="900" fill="#ffb199" font-family="inherit">${t}</text>`;
+const scale=t=>`<ellipse cx="160" cy="300" rx="136" ry="7" fill="#000" opacity=".18"/><rect x="40" y="250" width="240" height="48" rx="10" fill="#fff"/><rect x="40" y="284" width="240" height="14" rx="7" fill="#2b221e" opacity=".18"/><rect x="100" y="257" width="120" height="33" rx="6" fill="#2b221e"/><text x="160" y="283" text-anchor="middle" font-size="26" font-weight="900" fill="#e6cfc3" font-family="inherit">${t}</text>`;
 const table=`<ellipse cx="160" cy="254" rx="96" ry="8" fill="#000" opacity=".2"/>`;
 function glass(o){ // level 0~1
   const y=250-132*(o.level||0);
   return `<clipPath id="g"><path d="M100 104h120l-12 138q-1 8-9 8h-78q-8 0-9-8z"/></clipPath>
   <g clip-path="url(#g)"><rect x="96" y="100" width="130" height="152" fill="#fff" opacity=".38"/>
-  <rect x="96" y="${y}" width="130" height="152" fill="#4a1f10"/><rect x="96" y="${y}" width="130" height="7" fill="#a4582f"/>
-  ${o.ice?ices:''}<path d="M196 100h30v152h-42z" fill="#23100a" opacity=".12"/><path d="M116 116l8 104" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
+  <rect x="96" y="${y}" width="130" height="152" fill="#4b362c"/><rect x="96" y="${y}" width="130" height="7" fill="#8d6a55"/>
+  ${o.ice?ices:''}<path d="M196 100h30v152h-42z" fill="#2b221e" opacity=".12"/><path d="M116 116l8 104" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
   <path d="M100 104h120l-12 138q-1 8-9 8h-78q-8 0-9-8z" fill="none" stroke="#fff" stroke-width="5"/>`;
 }
 function jar(o){
   const y=246-126*(o.level||0);
   return `<clipPath id="j"><rect x="106" y="96" width="108" height="154" rx="16"/></clipPath><g clip-path="url(#j)"><rect x="106" y="96" width="108" height="154" fill="#fff" opacity=".28"/>
-  ${o.level?`<rect x="100" y="${y}" width="120" height="140" fill="${o.dark?'#5b2914':'#a9def0'}" opacity="${o.dark?1:.8}"/>`:''}
-  ${o.bag?`<g transform="rotate(-7 160 200)"><rect x="126" y="158" width="68" height="76" rx="6" fill="#fff8ee"/><rect x="126" y="190" width="68" height="44" rx="6" fill="#6b3a22"/><path d="M126 166h68" stroke="#d8b98f" stroke-width="3" stroke-dasharray="6 5"/></g>`:''}
-  <path d="M190 96h30v154h-30z" fill="#23100a" opacity=".14"/><path d="M121 118v96" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
-  <rect x="106" y="96" width="108" height="154" rx="16" fill="none" stroke="#fff" stroke-width="5"/>${o.lid?'<rect x="100" y="76" width="120" height="28" rx="7" fill="#ff6b3d"/><rect x="100" y="92" width="120" height="12" rx="6" fill="#23100a" opacity=".2"/>':''}`;
+  ${o.level?`<rect x="100" y="${y}" width="120" height="140" fill="${o.dark?'#5a4236':'#c9dadf'}" opacity="${o.dark?1:.8}"/>`:''}
+  ${o.bag?`<g transform="rotate(-7 160 200)"><rect x="126" y="158" width="68" height="76" rx="6" fill="#f8f4ed"/><rect x="126" y="190" width="68" height="44" rx="6" fill="#6a5042"/><path d="M126 166h68" stroke="#cdbda4" stroke-width="3" stroke-dasharray="6 5"/></g>`:''}
+  <path d="M190 96h30v154h-30z" fill="#2b221e" opacity=".14"/><path d="M121 118v96" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
+  <rect x="106" y="96" width="108" height="154" rx="16" fill="none" stroke="#fff" stroke-width="5"/>${o.lid?'<rect x="100" y="76" width="120" height="28" rx="7" fill="#cf9477"/><rect x="100" y="92" width="120" height="12" rx="6" fill="#2b221e" opacity=".2"/>':''}`;
 }
 function pic(o,crop){
   let s='',v=crop||'0 0 320 308';
-  if(o.boil)s=`<ellipse cx="160" cy="276" rx="112" ry="9" fill="#000" opacity=".2"/><path d="M96 130H50q-22 0-22-28" stroke="#d9dde0" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M222 138q58 0 50 52t-44 40" stroke="#23100a" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M98 108h124l16 150q1 14-13 14H95q-14 0-13-14z" fill="#e8ecee"/><path d="M188 108h34l16 150q1 14-13 14h-34z" fill="#9aa4aa"/>${o.open?'<rect x="100" y="54" width="120" height="18" rx="9" fill="#c5ccd0" transform="rotate(-24 220 63)"/>':'<rect x="92" y="94" width="136" height="18" rx="9" fill="#c5ccd0"/><circle cx="160" cy="86" r="11" fill="#23100a"/>'}<path d="M134 ${o.open?90:62}q-14-16 0-30t0-28M172 ${o.open?92:62}q-14-16 0-30t0-28" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" opacity=".85"/>`;
-  else if(o.fridge)s=`<rect x="40" y="6" width="240" height="292" rx="18" fill="#eef3f5"/><rect x="58" y="24" width="204" height="256" rx="10" fill="#bfe6f3"/><path d="M58 24h204v26H58z" fill="#fff" opacity=".6"/><rect x="58" y="250" width="204" height="9" fill="#fff"/>${jar({level:.9,bag:1,lid:1,dark:1})}`;
+  if(o.boil)s=`<ellipse cx="160" cy="276" rx="112" ry="9" fill="#000" opacity=".2"/><path d="M96 130H50q-22 0-22-28" stroke="#d9dde0" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M222 138q58 0 50 52t-44 40" stroke="#2b221e" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M98 108h124l16 150q1 14-13 14H95q-14 0-13-14z" fill="#e8ecee"/><path d="M188 108h34l16 150q1 14-13 14h-34z" fill="#9aa4aa"/>${o.open?'<rect x="100" y="54" width="120" height="18" rx="9" fill="#c5ccd0" transform="rotate(-24 220 63)"/>':'<rect x="92" y="94" width="136" height="18" rx="9" fill="#c5ccd0"/><circle cx="160" cy="86" r="11" fill="#2b221e"/>'}<path d="M134 ${o.open?90:62}q-14-16 0-30t0-28M172 ${o.open?92:62}q-14-16 0-30t0-28" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" opacity=".85"/>`;
+  else if(o.fridge)s=`<rect x="40" y="6" width="240" height="292" rx="18" fill="#eef3f5"/><rect x="58" y="24" width="204" height="256" rx="10" fill="#d5e1e4"/><path d="M58 24h204v26H58z" fill="#fff" opacity=".6"/><rect x="58" y="250" width="204" height="9" fill="#fff"/>${jar({level:.9,bag:1,lid:1,dark:1})}`;
   else{
     s=(o.lcd!=null?scale(o.lcd):table)+(o.jar?jar(o):glass(o))+(o.bagOn?bagOn:'');
-    if(o.stream)s+=(o.jar?'<path d="M160 46V150" stroke="#e6f9ff" stroke-width="9" stroke-linecap="round"/>':'<path d="M186 58q-24 20-25 78" stroke="#e6f9ff" stroke-width="8" fill="none" stroke-linecap="round"/>'+kettle);
-    if(o.tip)s+=`<path d="M192 50q-30 14-32 92" stroke="#4a1f10" stroke-width="13" fill="none" stroke-linecap="round"/><g transform="translate(236 34) rotate(-62)"><path d="M-42-46h84l-9 92h-66z" fill="#fff" opacity=".45"/><path d="M-42-46h84l-9 92h-66z" fill="none" stroke="#fff" stroke-width="5"/><path d="M-42-46L30 46H-33z" fill="#4a1f10"/></g>`;
+    if(o.stream)s+=(o.jar?'<path d="M160 46V150" stroke="#f0f5f6" stroke-width="9" stroke-linecap="round"/>':'<path d="M186 58q-24 20-25 78" stroke="#f0f5f6" stroke-width="8" fill="none" stroke-linecap="round"/>'+kettle);
+    if(o.tip)s+=`<path d="M192 50q-30 14-32 92" stroke="#4b362c" stroke-width="13" fill="none" stroke-linecap="round"/><g transform="translate(236 34) rotate(-62)"><path d="M-42-46h84l-9 92h-66z" fill="#fff" opacity=".45"/><path d="M-42-46h84l-9 92h-66z" fill="none" stroke="#fff" stroke-width="5"/><path d="M-42-46L30 46H-33z" fill="#4b362c"/></g>`;
     if(o.off)s+=`<g transform="translate(0 -62)">${bagOn}</g>`;
   }
   return `<svg viewBox="${v}" aria-hidden="true">${s}</svg>`;
@@ -184,7 +184,7 @@ function scan(){
   document.documentElement.classList.add('live');
   if(!eye){eye={t:Scan.tracker(),got:{},zoom:2,torch:false};N&&N.scanStart()}
   app.innerHTML=`<main class="scan"><div class="bar">${btn('back','返回','link')}</div><div class="aim" id="aim" aria-label="鏡頭畫面，點一下對焦"></div>
-  <div class="sheet"><h2 tabindex="-1">對著包裝慢慢移動</h2><p id="hint">離 20 公分左右，反光就斜一點。不用按快門，讀到會自己打勾。</p><dl class="find" id="find">${findHTML()}</dl>
+  <div class="sheet"><h2 tabindex="-1">對著包裝慢慢移動</h2><p id="hint">離 20 公分左右，不用按快門。反光就斜一點。</p><dl class="find" id="find">${findHTML()}</dl>
   <div class="cam">${btn('torch','補光','sub','aria-pressed="false"')}${btn('zoom','放大 2 倍','sub')}${btn('gallery','選照片','sub')}</div>${btn('done','用讀到的資料')}</div></main>`;
 }
 const findHTML=()=>Object.entries(FIND).map(([k,[t,f]])=>{const v=eye.got[k];return `<div class="${v!=null?'hit':''}"><dt>${t}</dt><dd>${v!=null?esc(f(v)):'找找看'}</dd></div>`}).join('');
