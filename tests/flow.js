@@ -5,7 +5,7 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
 (async()=>{
  const b=await chromium.launch();
  for(const skin of ['a','b']){
-  const c=await b.newContext({viewport:{width:412,height:915},deviceScaleFactor:2,timezoneId:'Asia/Taipei',colorScheme:'light',isMobile:true,hasTouch:true}),p=await c.newPage();
+  const c=await b.newContext({viewport:{width:412,height:915},deviceScaleFactor:2,timezoneId:'Asia/Taipei',colorScheme:'light',isMobile:true,hasTouch:true}),p=await c.newPage();p.setDefaultTimeout(5000);
   p.on('pageerror',e=>ok(false,'程式錯誤 '+e.message));
   await p.addInitScript(s=>{const L=window.__calls=[];const k='__disk';window.Native={load:()=>localStorage.getItem(k)||JSON.stringify({skin:s}),save:t=>localStorage.setItem(k,t)};
    for(const n of ['scanStart','scanStop','torch','zoom','focus','pickImage','keepOn','exportLogs','importLogs'])Native[n]=(...a)=>{L.push([n,...a])};Native.alarm=(...a)=>{L.push(['alarm',...a]);return true}},skin);
@@ -24,7 +24,7 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   await p.reload();ok(await h()==='慢慢倒到 60g','中途被關掉能接著做');
   await p.clock.runFor(70000);ok(await h()==='拿掉濾包','注水結束自動下一步');await p.click('#next');await p.click('#next');await shot('taste');
   await p.click('#r-bad');await p.click('#w-bitter');await p.fill('#note','有柑橘味');await shot('done');await p.evaluate(()=>onBack());
-  await p.click('#home').catch(()=>{});if(await h()!=='現在就喝')await p.click('#quit');
+  await p.click('#quit'); // 返回鍵退一步後離開
   await p.locator('.log').scrollIntoViewIfNeeded();await p.evaluate(()=>scrollTo(0,9e5));await shot('log');
   await p.click('#goCold');await p.click('[data-a=use]');await p.click('#begin');for(let i=0;i<4;i++)await p.click('#next');await shot('fridge');await p.click('#fridge');await p.click('#alarm');
   ok(JSON.stringify((await p.evaluate(()=>__calls)).find(c=>c[0]==='alarm').slice(1,3))==='[7,30]','幫忙設 07:30 鬧鐘');await shot('night');await p.click('#home');
