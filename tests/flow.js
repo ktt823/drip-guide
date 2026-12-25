@@ -33,10 +33,10 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   await p.clock.runFor(33000);ok(await h()==='慢慢倒到 60g','第二次注水');await shot('pour');
   await p.reload();ok(await h()==='慢慢倒到 60g','中途被關掉能接著做');
   await p.clock.runFor(70000);ok(await h()==='拿掉濾包','注水結束自動下一步');await p.click('#next');await p.click('#next');await shot('taste');
-  await p.click('#r-bad');await p.click('#w-bitter');await p.fill('#note','有柑橘味');await shot('done');await p.evaluate(()=>onBack());
+  await p.click('#r-bad');await p.clock.runFor(500);await p.click('#w-bitter');await p.clock.runFor(500);await p.fill('#note','有柑橘味');await shot('done');await p.evaluate(()=>onBack());
   await p.click('#quit'); // 返回鍵退一步後離開
-  await swipe();ok(await p.locator('.album li img').count()===1,'相簿有包裝照片');await shot('log');
-  await p.click('#as-list');ok(await p.locator('.list li img').count()===1&&(await p.innerText('.list')).includes('不好喝'),'可以換成列表');await shot('list');await p.reload();await p.evaluate(()=>fromNative('insets',{t:32,b:20}));await swipe();ok(await p.locator('.list li').count()===1,'記得上次選列表');await p.click('#as-album');
+  await swipe();ok(await p.locator('.album li img').count()===1,'相簿有包裝照片');ok((await p.innerText('.album')).includes('不好喝，太苦或太澀')&&await p.locator('.album .pack .k-bitter').count()===1,'相簿看得到原因');await shot('log');
+  await p.click('#as-list');ok(await p.locator('.list li img').count()===1&&(await p.innerText('.list')).includes('不好喝，太苦或太澀')&&await p.locator('.list .k-bitter').count()===1,'可以換成列表，也看得到原因');await shot('list');await p.reload();await p.evaluate(()=>fromNative('insets',{t:32,b:20}));await swipe();ok(await p.locator('.list li').count()===1,'記得上次選列表');await p.click('#as-album');
   await p.click('.album li .cell');const t1=await p.innerText('.one');ok(await h()==='日曬耶加雪菲'&&['不好喝','有柑橘味','太苦','91 度'].every(x=>t1.includes(x)),'點一杯看得到評價、備註和參數');await shot('one');
   await p.click('.peek');await shot('photo');ok(await p.evaluate(()=>onBack())===true&&await p.locator('dialog').count()===0,'返回鍵關掉大圖');
   await p.click('[data-a=del]');ok(await p.locator('.log li').count()===0,'可以刪除');await p.click('#undo');ok(await p.locator('.log li').count()===1&&await p.evaluate(()=>{const g=document.getElementById('pager');return g.scrollLeft>=g.clientWidth-1}),'復原後還在紀錄頁');
@@ -56,7 +56,41 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   await p.click('#update');await p.evaluate(()=>fromNative('update',{pct:45}));ok((await p.innerText('#up')).includes('45%')&&(await p.evaluate(()=>__calls.map(c=>c[0]))).includes('update'),'按更新會下載');await p.evaluate(()=>fromNative('update',{st:'fail'}));ok((await p.innerText('#up')).includes('重試'),'下載失敗可以重試');
   await front(p,{skin,shot,h,W,H});
  }));
+ await Promise.all(['a','b'].flatMap(skin=>[[360,792,41,16],[360,640,24,16],[412,915,41,16]].map(z=>rating(b,skin,...z))));
  await b.close()})();
+
+// 評分：每個答案一整塊都點得到、不用捲，說了什麼和下次改什麼都看得到
+async function rating(b,skin,W,H,t,bot){
+  const c=await b.newContext({viewport:{width:W,height:H},timezoneId:'Asia/Taipei',colorScheme:'light',isMobile:true,hasTouch:true}),p=await c.newPage(),at=+new Date('2026-12-24T09:00:00+08:00'),tag=`（${skin} ${W}x${H}）`;p.setDefaultTimeout(5000);
+  p.on('pageerror',e=>ok(false,'程式錯誤 '+e.message));
+  const x={shop:'範例咖啡',roast:'中焙',dose:10,ratio:15,temp:90,status:'done'},logs={i:{...x,id:'i',name:'範例日曬',mode:'ice',at},c:{...x,id:'c',name:'範例冷泡',mode:'cold',at:at-1e6},long:{...x,id:'long',name:'範例名字很長很長的咖啡'.repeat(6),mode:'cold',at:at-2e6},no:{...x,id:'no',name:'',shop:'',mode:'ice',at:at-3e6},old:{...x,id:'old',name:'範例舊紀錄',mode:'ice',rate:'ok',at:at-4e6}};
+  await p.addInitScript(([s,l])=>{window.Native={load:()=>localStorage.getItem('__disk')||JSON.stringify({skin:s,logs:l}),save:t=>localStorage.setItem('__disk',t)};for(const n of ['scanStop','keepOn','keepPhotos','checkUpdate'])Native[n]=()=>{}},[skin,logs]);
+  await p.clock.install({time:new Date(at+6e5)});await p.goto(url);await p.evaluate(([t,b])=>fromNative('insets',{t,b}),[t,bot]);
+  const calm=()=>p.clock.runFor(500),disk=async id=>(await p.evaluate(()=>JSON.parse(localStorage.getItem('__disk')).logs))[id];
+  const open=async id=>{await p.evaluate(id=>document.querySelector(`[data-a=cup][data-id=${id}]`).click(),id)},rate=async id=>{await open(id);await p.click('.one [data-a=rate]');await calm()};
+  // 題目下面每隔 10px 點一次，都要算在某個答案上，而且每個答案都碰得到
+  const bands=ids=>p.evaluate(ids=>{const D=document.documentElement;if(D.scrollHeight>innerHeight||D.scrollWidth>innerWidth)return false;const n={};
+    for(let y=document.querySelector('.rate .top').getBoundingClientRect().bottom+1;y<innerHeight;y+=10)for(let x=1;x<innerWidth;x+=10){const b=document.elementFromPoint(x,y).closest('button');if(!b)return false;n[b.id]=1}
+    return Object.keys(n).sort().join()===[...ids].sort().join()&&ids.every(i=>{const r=document.getElementById(i).getBoundingClientRect();return r.left===0&&r.width===innerWidth&&r.height>=64&&r.bottom<=innerHeight+.5})},ids);
+  const fits=()=>p.evaluate(()=>document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth);
+  // 文字不能被切掉，也不能小於 20px
+  const text=()=>p.evaluate(()=>[...document.querySelectorAll('.rate *')].filter(e=>!e.closest('svg')&&[...e.childNodes].some(n=>n.nodeType===3&&n.data.trim())).every(e=>[20,32,96].includes(parseFloat(getComputedStyle(e).fontSize))&&e.getBoundingClientRect().right<=innerWidth));
+  const R=['r-good','r-ok','r-bad'],Y=['w-bitter','w-weak','w-sour','w-none'];
+  for(const id of ['i','c']){
+    await rate(id);ok(await bands(R)&&await text(),'好喝嗎？三塊填滿，不用捲'+tag);
+    const s=await p.locator('#r-ok').boundingBox();await p.mouse.click(W-3,s.y+3);ok(await p.locator('#w-weak').count()===1&&(await disk(id)).rate==='ok','點「普通」的角落也算'+tag);
+    await p.mouse.click(W/2,s.y+30);ok(!(await disk(id)).why,'連點兩下不會誤選原因'+tag);await calm();
+    ok(await bands(Y)&&await text(),'哪裡不對？四塊填滿，不用捲'+tag);await p.locator('#w-weak').click({position:{x:W-4,y:4}});await calm();const l=await disk(id);ok(l.rate==='ok'&&l.why==='weak','存的格式不變'+tag);
+    const say=await p.innerText('.rate');ok(await fits()&&await text()&&['普通','太淡'].every(x=>say.includes(x))&&await p.getAttribute('.turn','aria-label')===(id==='i'?'從 90 度改成 92 度':'從 150 g改成 140 g'),'記好了說清楚評價和下次的改變，不用捲'+tag);
+    await p.click('#redo',{position:{x:W-5,y:5}});await calm();ok(await p.locator('#r-good').count()===1&&!(await disk(id)).rate,'整塊都能重選'+tag);
+    await p.click('#r-ok');await calm();await p.click('#w-weak');await calm();await p.fill('#note','範例備註');await p.click('#home',{position:{x:W-5,y:5}});await calm();ok((await disk(id)).note==='範例備註','存好回首頁'+tag);
+  }
+  await rate('long');ok(await bands(R),'名字很長也不用捲'+tag);await p.click('#r-good');await calm();ok(await fits(),'說好喝也不用捲'+tag);await p.click('#back');
+  await rate('no');await p.click('#r-bad');await calm();await p.click('#w-weak');await calm();ok(await fits(),'沒有名字的提示放得下'+tag);await p.click('#home');
+  await p.evaluate(()=>onBack());for(const v of ['album','list']){await p.evaluate(v=>document.getElementById('as-'+v).click(),v);const cell=p.locator('[data-a=cup][data-id=i]'),o=await p.innerText('[data-a=cup][data-id=old]');ok((await cell.innerText()).includes('普通，太淡')&&await cell.locator('.k-weak').count()===1&&o.includes('普通')&&!o.includes('，太'),`${v==='album'?'相簿':'列表'}看得到太淡，舊紀錄照常`+tag)}
+  await open('i');ok((await p.innerText('.said')).includes('普通，太淡')&&(await p.innerText('.said')).includes('範例備註'),'那一杯看得到太淡和備註'+tag);
+  await c.close();
+}
 
 // 補拍正面：確認頁和舊紀錄都能換照片，取消就什麼都不動
 async function front(p,{skin,shot,h,W,H}){

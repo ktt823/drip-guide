@@ -85,12 +85,12 @@ const bagOn=`<path d="M82 112h34l8-22h72l8 22h34v13h-38l-8-11h-64l-8 11H82z" fil
 const kettle=`<path d="M250 26q-46-6-60 24" stroke="#d9dde0" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M246 8h74v64h-62q-10 0-10-10z" fill="#d9dde0"/><path d="M246 50h74v22h-62q-10 0-10-10z" fill="#9aa4aa"/>`;
 const scale=t=>`<ellipse cx="160" cy="300" rx="136" ry="7" fill="#000" opacity=".18"/><rect x="40" y="250" width="240" height="48" rx="10" fill="#fff"/><rect x="40" y="284" width="240" height="14" rx="7" fill="#2b221e" opacity=".18"/><rect x="100" y="257" width="120" height="33" rx="6" fill="#2b221e"/><text x="160" y="283" text-anchor="middle" font-size="26" font-weight="900" fill="#e6cfc3" font-family="inherit">${t}</text>`;
 const table=`<ellipse cx="160" cy="254" rx="96" ry="8" fill="#000" opacity=".2"/>`;
-function glass(o){ // level 0~1
+function glass(o){ // level 0~1；c 咖啡的顏色、t 液面、a 透明度，評價的圖會換
   const y=250-132*(o.level||0);
   const k='g'+(++drawn);return `<clipPath id="${k}"><path d="M100 104h120l-12 138q-1 8-9 8h-78q-8 0-9-8z"/></clipPath>
   <g clip-path="url(#${k})"><rect x="96" y="100" width="130" height="152" fill="#fff" opacity=".38"/>
-  <rect x="96" y="${y}" width="130" height="152" fill="#4b362c"/><rect x="96" y="${y}" width="130" height="7" fill="#8d6a55"/>
-  ${o.ice?ices:''}<path d="M196 100h30v152h-42z" fill="#2b221e" opacity=".12"/><path d="M116 116l8 104" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
+  <rect x="96" y="${y}" width="130" height="152" fill="${o.c||'#4b362c'}" opacity="${o.a||1}"/><rect x="96" y="${y}" width="130" height="7" fill="${o.t||'#8d6a55'}"/>
+  ${o.ice===1?ices:o.ice||''}<path d="M196 100h30v152h-42z" fill="#2b221e" opacity=".12"/><path d="M116 116l8 104" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
   <path d="M100 104h120l-12 138q-1 8-9 8h-78q-8 0-9-8z" fill="none" stroke="#fff" stroke-width="5"/>`;
 }
 function jar(o){
@@ -113,6 +113,16 @@ function pic(o,crop){
   }
   return `<svg viewBox="${v}" aria-hidden="true">${s}</svg>`;
 }
+
+/* 評價的圖：好不好喝看剩多少，哪裡不對看咖啡的樣子。o 是那一杯，over 疊在杯子上 */
+const lemon='<g transform="translate(212 112) rotate(14)"><circle r="37" fill="#c9a653"/><circle r="31" fill="#f6efd9"/>'+[0,60,120,180,240,300].map(a=>`<path d="M0-4L-11.5-23Q0-31 11.5-23z" fill="#dcc067" transform="rotate(${a})"/>`).join('')+'</g>';
+const TASTE={
+  good:{o:{level:.1,ice:cube(136,232,8)+cube(174,234,-12)}},ok:{o:{level:.5,ice:1}},bad:{o:{level:.93,ice:1}},
+  bitter:{o:{level:.93,c:'#150f0d',t:'#4b362c'}},
+  weak:{o:{level:.93,ice:1,c:'#cdb08c',t:'#e6d5bd',a:.42}},
+  sour:{o:{level:.8,ice:1,c:'#7b5240',t:'#a98069'},over:lemon},
+  none:{o:{level:.93,c:'#8b7a6e',t:'#a99a8e'},over:'<path d="M140 166q0-22 21-22t21 20q0 13-12 19-9 5-9 16" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="161" cy="222" r="8" fill="#fff"/>'}};
+const tastePic=(k,v)=>{const t=TASTE[k];return `<svg viewBox="${v}" aria-hidden="true">${table+glass(t.o)+(t.over||'')}</svg>`};
 
 /* ---------- 步驟 ---------- */
 const END=100,HAND=10;
@@ -139,6 +149,11 @@ const flow={
 let drawn=0; // 每張圖的裁切各用自己的編號，同一頁有好幾杯才不會互相影響
 const OUT=6,LAST=7,CROP='56 76 208 190';
 const MODE={ice:'冰手沖',cold:'冷泡'},RATE={good:'好喝',ok:'普通',bad:'不好喝','':'還沒評分'},WHY={bitter:'太苦或太澀',weak:'太淡',sour:'太酸',none:''};
+// 評價和原因連在一起說，例如「普通，太淡」
+const verdict=l=>[RATE[l.rate],WHY[l.why]].filter(Boolean).join('，');
+// 紀錄上的小圖，顏色和圖案就是評分時點的那一塊。外觀 B 用一個大字
+const keyOf=l=>WHY[l.why]?l.why:l.rate,SIGN={good:'好',ok:'普',bad:'不',bitter:'苦',weak:'淡',sour:'酸'};
+const mark=(k,c)=>`<span class="k k-${k} ${c}" aria-hidden="true">${skin==='b'?`<b>${SIGN[k]}</b>`:tastePic(k,'84 70 172 190')}</span>`;
 
 /* ---------- 狀態 ---------- */
 let up={},said='',page=0,seg=-1,rung=false,logTop=0,gone=null,eye=null,cam=null,tries=0,calm=0;
@@ -160,13 +175,14 @@ function brewHTML(b){
   const t=old?'已經泡超過 24 小時，建議倒掉重做。':n<b.at+6*H?`正在冰箱裡泡，${when(b.out)} 拿掉濾包就能喝。`:`泡好了，最晚 ${when(Math.max(b.out,b.at+12*H))} 前拿掉濾包。`;
   return `<p>${esc(title(b))}${t}</p>`+(old?'':`<p><b>拿出來了就點這裡。</b></p>`+hit('','拿出來了',`data-a="open" data-id="${b.id}"`))+act('toss',b.id,'倒掉了，重新做一瓶');
 }
-// 紀錄的包裝照片；沒有照片就畫一杯
+// 紀錄的包裝照片；沒有照片就畫那一杯的評價，還沒評分就畫一杯咖啡
 const face=l=>l.photo?`<img class="face" data-of="${l.id}" loading="lazy" src="/photos/${l.photo}" alt="">`
-  :`<span class="face ${l.mode==='ice'?'ice':'night'}">${pic(l.mode==='ice'?{ice:1,level:.85}:{jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}</span>`;
+  :l.rate?mark(keyOf(l),'face'):`<span class="face ${l.mode==='ice'?'ice':'night'}">${pic(l.mode==='ice'?{ice:1,level:.85}:{jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}</span>`;
+const bagPic=`<svg viewBox="74 82 172 110" aria-hidden="true">${bagOn}</svg>`;
 function logHTML(){
   const a=list().filter(l=>l.status==='done'),tab=(k,t)=>btn('as-'+k,t,'as',`aria-pressed="${look===k}"`);
-  const row=l=>look==='album'?`${face(l)}<b class="nm">${esc(title(l))}</b><span>${RATE[l.rate]}，${day(l.at)}</span>`
-    :`${face(l)}<span><b class="nm">${esc(title(l))}</b><span>${day(l.at)}，${MODE[l.mode]}</span></span><span class="r ${l.rate}">${RATE[l.rate]}</span>`;
+  const row=l=>look==='album'?`<span class="pack">${face(l)}${l.photo&&l.rate?mark(keyOf(l),'tag'):''}</span><b class="nm">${esc(title(l))}</b><span class="meta">${verdict(l)}</span><span>${day(l.at)}</span>`
+    :`${l.photo?face(l):`<span class="face ${l.mode==='ice'?'ice':'night'}">${bagPic}</span>`}<span><b class="nm">${esc(title(l))}</b><span class="meta">${verdict(l)}</span><span>${day(l.at)}，${MODE[l.mode]}</span></span>${l.rate?mark(keyOf(l),'tag'):''}`;
   return (gone?`<p class="note undo">已刪除「${esc(title(gone))}」 ${btn('undo','復原','link')}</p>`:'')+
    (a.length?`<div class="looks">${tab('album','相簿')}${tab('list','列表')}</div><ul class="${look}">${a.map(l=>`<li>${act('cup',l.id,row(l),'cell')}</li>`).join('')}</ul>`
    :`<p style="margin-top:14px">還沒有紀錄。泡完第一杯，包裝照片、參數和你的評價就會出現在這裡。</p>`)+`<p class="tools">紀錄和照片都存在這支手機裡，換手機前先匯出備份。</p><div class="do tools">${btn('skin','換外觀','link')}${btn('export','匯出備份','link')}${btn('import','匯入備份','link')}${btn('check','檢查更新','link')}</div>${said?`<p class="note" role="status">${esc(said)}</p>`:''}`;
@@ -175,10 +191,10 @@ function logHTML(){
 function one(){
   const l=logs[S.id],r=recipe(l),d=(t,v)=>`<div><dt>${t}</dt><dd>${v}</dd></div>`;
   app.innerHTML=`<main class="step log one"><div class="bar">${btn('back','返回','link')}</div><div class="main form">${l.photo?act('photo',l.id,face(l),'peek'):face(l)}<div class="txt">
-   <div class="hd"><h2 tabindex="-1">${esc(title(l))}</h2><span class="r ${l.rate}">${RATE[l.rate]}</span></div>
-   <p>${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}</p>
+   <h2 tabindex="-1">${esc(title(l))}</h2>
+   <p class="meta">${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}</p>
+   ${l.rate?`<div class="k k-${keyOf(l)} said"><div><b>${RATE[l.rate]}${WHY[l.why]?`，${WHY[l.why]}`:''}</b>${l.note?`<p>${esc(l.note)}</p>`:''}</div>${l.photo&&skin==='a'?mark(keyOf(l),'tag'):''}</div>`:`<p>還沒評分</p>${l.note?`<p>${esc(l.note)}</p>`:''}`}
    <dl class="sum">${d('咖啡粉',l.dose+'g')+(l.mode==='ice'?d('水溫',l.temp+' 度')+d('熱水',r.hot+'g')+d('冰塊',r.ice+'g'):d('冷開水',r.water+'g'))}</dl>
-   ${l.why&&WHY[l.why]||l.note?`<p>${[WHY[l.why],esc(l.note||'')].filter(Boolean).join('<br>')}</p>`:''}
    ${S.err?`<p class="note" role="alert">${esc(S.err)}</p>`:''}${act('again',l.id,'再泡這包','go')}<div class="do">${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('snap',l.id,l.photo?'換照片':'拍照片')}${l.photo&&l.photo[0]!=='c'?act('trim',l.id,'裁掉背景'):''}${act('del',l.id,'刪除')}</div></div></div></main>`;
 }
 function home(){
@@ -222,7 +238,7 @@ function pick(){
   const seen={},old=list().filter(l=>l.name&&!seen[beanKey(l)]&&(seen[beanKey(l)]=1)).slice(0,4);
   shell(`<h2 tabindex="-1">這次泡哪一包？</h2>${S.err?`<p class="note" role="alert">${esc(S.err)}</p>`:'<p>掃包裝上有寫克數和沖煮建議的那一面。</p>'}
    ${btn('scan','掃描包裝')}${btn('manual','沒有包裝，自己填','sub')}
-   ${old.length?`<div class="old"><p>或選喝過的</p>${old.map(l=>act('use',l.id,`${img(l)}<span>${esc(title(l))}<br><small>${esc([l.shop,l.roast,'上次'+(l.rate?RATE[l.rate]:'沒評分')].filter(Boolean).join('，'))}</small></span>`,'x')).join('')}</div>`:''}`,pic(S.mode==='ice'?{bagOn:1}:{jar:1,bag:1},CROP));
+   ${old.length?`<div class="old"><p>或選喝過的</p>${old.map(l=>act('use',l.id,`${img(l)}<span>${esc(title(l))}<br><small>${esc([l.shop,l.roast,'上次'+(l.rate?verdict(l):'沒評分')].filter(Boolean).join('，'))}</small></span>`,'x')).join('')}</div>`:''}`,pic(S.mode==='ice'?{bagOn:1}:{jar:1,bag:1},CROP));
 }
 /* 掃描：鏡頭畫面在網頁底下，手機每秒送來幾次讀到的字 */
 const FIND={dose:['克數',v=>v+' g'],ratio:['粉水比',v=>'1:'+v],temp:['水溫',v=>v+' 度'],roast:['焙度',v=>v]};
@@ -312,8 +328,10 @@ function edit(){
 const noShot=()=>`<div class="shot">${pic(S.mode==='ice'?{ice:1,level:.85}:{jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}${btn('snap','拍包裝照片','sub')}</div>`;
 
 /* ---------- 引導步驟 ---------- */
+const barHTML=L=>`<div class="bar">${btn('back',S.jump?'回首頁':'上一步','link')}<ol aria-label="第 ${S.i+1} 步，共 ${L.length} 步">${L.map((_,i)=>`<li class="${i<=S.i?'on':''}"></li>`).join('')}</ol>${S.jump?'':btn('quit','離開','link')}</div>`;
 function step(){
-  const c=S.c,R=recipe(c),L=flow[S.v](c,R),s=L[S.i],P=R.pour,el=S.t0?Math.floor((Date.now()-S.t0)/1000):0;
+  const c=S.c,R=recipe(c),L=flow[S.v](c,R),s=L[S.i];if(s.k==='taste')return taste(L);
+  const P=R.pour,el=S.t0?Math.floor((Date.now()-S.t0)/1000):0;
   let o=s.o,h=s.h,p=s.p||'',clock='',acts='',extra='';
   if(s.k==='wait'){
     const r=Math.max(0,R.wait-el);
@@ -336,26 +354,33 @@ function step(){
     h=`${when(logs[S.id].out)} 拿出來`;
     p=S.rang?'鬧鐘設好了，到時候手機會響。拿出來時打開 App，接著做最後兩步。':'按一下，我幫你在手機的時鐘裡設好鬧鐘。';
     acts=(S.rang?btn('home','完成，回首頁'):btn('alarm',`設 ${hm(logs[S.id].out)} 的鬧鐘`)+btn('home','不用鬧鐘','sub'))+btn('next','我已經拿出來了','sub');
-  }else if(s.k==='taste'){
-    const l=logs[S.id];
-    if(!l.rate){h='好喝嗎？';p=`先喝幾口${esc(title(l))}再回答。${S.v==='cold'?'加冰塊也可以，今天喝完。':''}`;
-      acts=btn('r-good','好喝')+btn('r-ok','普通','sub')+btn('r-bad','不好喝','sub')}
-    else if(l.rate!=='good'&&!l.why){h='哪裡不對？';p='選最明顯的一個。';
-      acts=btn('w-bitter',WHY.bitter,'sub')+btn('w-weak',WHY.weak,'sub')+btn('w-sour',WHY.sour,'sub')+btn('w-none','說不上來','sub')}
-    else{
-      const n=tune(l),r=recipe({...l,...n});h='記好了';
-      p=l.rate==='good'?'下次泡這包，會用一樣的參數。':
-        n.temp!==l.temp?`下次泡這包，水溫從 ${l.temp} 度改成 ${n.temp} 度，開蓋放涼 ${nice(r.wait)}。`:
-        n.ratio!==l.ratio?`下次泡這包，冷開水從 ${recipe(l).water}g 改成 ${r.water}g。`:
-        l.why==='none'?'這次先不改參數。下次喝出哪裡不對再告訴我。':
-        l.mode==='cold'&&l.why==='sour'?'參數先不改，下次多冰兩小時，泡滿 10 小時以上。':'參數已經調到底了，可能是這包豆子不合你的口味。';
-      if(!l.name)p+=' 這包沒有填名稱，下次認不出來，要自己選這筆再泡。';
-      extra=`<label for="note">想記下來的話<textarea class="fld" id="note" maxlength="500" placeholder="例如：有柑橘味，冰塊再少一點">${esc(l.note)}</textarea></label>`;
-      acts=btn('home','存好，回首頁')+btn('redo','按錯了，重選','sub');
-    }
   }else acts=btn('next',s.b);
-  app.innerHTML=`<main class="step ${S.v==='ice'?'ice':'night'}" style="--lv:${((S.i+1)/L.length).toFixed(3)}"><div class="bar">${btn('back',S.jump?'回首頁':'上一步','link')}<ol aria-label="第 ${S.i+1} 步，共 ${L.length} 步">${L.map((_,i)=>`<li class="${i<=S.i?'on':''}"></li>`).join('')}</ol>${S.jump?'':btn('quit','離開','link')}</div>
+  app.innerHTML=`<main class="step ${S.v==='ice'?'ice':'night'}" style="--lv:${((S.i+1)/L.length).toFixed(3)}">${barHTML(L)}
   <div class="main go-step">${pic(o)}<div class="txt">${o.lcd?`<div class="lcd" aria-hidden="true">${o.lcd}</div>`:''}<div class="txt" aria-live="polite"><h2 tabindex="-1">${h}</h2><p>${p}</p></div>${clock?`<div class="clock" id="clock" role="timer">${clock}</div>`:''}${extra}<div class="acts">${acts}</div></div></div></main>`;
+}
+/* 評分：跟首頁一樣，一個答案一整塊，點哪裡都算 */
+const CUT='92 88 136 170';
+// [編號, 外觀 B 放到最大的字, 接在後面的字, 說明]
+const ASK=[['r-good','好喝','','一下就喝完了'],['r-ok','普通','','喝得下去'],['r-bad','不好喝','','不想再喝一口']];
+const WHYS=[['w-bitter','太苦','或太澀','喝完嘴巴乾乾的'],['w-weak','太淡','','像在喝水'],['w-sour','太酸','','酸到皺眉頭'],['w-none','','說不上來','先記著，做法不變']];
+const bands=(a,c)=>`<div class="bands ${c}" role="group" aria-labelledby="ask">${a.map(([id,big,rest,p])=>{const k=id.slice(2);return `<button type="button" id="${id}" class="band k k-${k}" aria-label="${big+rest}，${p}">${skin==='b'?'':tastePic(k,CUT)}<b class="ans">${big}<small>${rest}</small></b><span class="hint">${p}</span></button>`}).join('')}</div>`;
+function taste(L){
+  const l=logs[S.id],cold=l.mode==='cold',wrap=(c,x)=>{app.innerHTML=`<main class="rate ${cold?'night':'ice'} ${c}">${x}</main>`};
+  const top=(h,p)=>`<div class="top">${barHTML(L)}<h2 id="ask" tabindex="-1">${h}</h2><p>${p}</p></div>`;
+  if(!l.rate)return wrap('',top('好喝嗎？',`先喝幾口<span class="cut">${esc(title(l))}</span>再回答。${cold?'加冰塊也可以，今天喝完。':''}`)+bands(ASK,'ask'));
+  if(l.rate!=='good'&&!l.why)return wrap('',top('哪裡不對？',`你說${RATE[l.rate]}，選最明顯的一個。`)+bands(WHYS,'why'));
+  // 記好了：上面是你說的，中間是下次會改什麼，下面整塊是存好
+  const n=tune(l),r=recipe({...l,...n}),hot=n.temp!==l.temp,wet=n.ratio!==l.ratio,k=l.why||l.rate;
+  const less={bitter:'比較不苦',weak:'會濃一點',sour:'比較不酸'}[l.why];
+  const from=cold?recipe(l).water:l.temp,to=cold?r.water:n.temp,u=cold?'g':'度',what=cold?'冷開水':'水溫';
+  const same=(h,p)=>`<p>下次泡這包</p><h3>${h}</h3><p>${p}</p>`;
+  const next=l.rate==='good'?`<p>下次泡這包，${what}一樣</p><div class="turn"><b>${from}</b><small>${u}</small></div><p>其他參數也都一樣。</p>`:
+    hot||wet?`<p>下次泡這包，${what}改成</p><div class="turn ${String(from)[2]?'long':''}" role="img" aria-label="從 ${from} ${u}改成 ${to} ${u}"><s>${from}</s><svg viewBox="0 0 44 40" aria-hidden="true"><path d="M3 20h36M24 5l15 15-15 15"/></svg><b>${to}</b><small>${u}</small></div><p>${hot?`開蓋放涼 ${nice(r.wait)}`:n.ratio<l.ratio?'水少一點':'水多一點'}，${less}。</p>`:
+    l.why==='none'?same('先不改','下次喝出哪裡不對再告訴我。'):
+    cold&&l.why==='sour'?same('多冰兩小時','參數先不改，泡滿 10 小時以上。'):same('已經調到底了','參數先不改，可能是這包豆子不合你的口味。');
+  wrap('done',`<div class="top k k-${k}">${barHTML(L)}<div class="back">${hit('redo','按錯了，重選')}${skin==='b'?(SIGN[k]?`<b class="sign" aria-hidden="true">${SIGN[k]}</b>`:''):tastePic(k,CUT)}<p>記好了，你說</p><h2 tabindex="-1">${RATE[l.rate]}${l.rate==='good'?'':`<br>${WHY[l.why]||'說不上來'}`}</h2><p class="tap" aria-hidden="true">按錯了，重選</p></div></div>
+  <div class="next"><div aria-live="polite">${next}${l.name?'':'<p>沒填名稱，下次要自己選這筆。</p>'}</div><label for="note">想記下來的話<textarea class="fld" id="note" rows="1" maxlength="500" placeholder="例如：有柑橘味，冰塊再少一點">${esc(l.note)}</textarea></label></div>
+  <button type="button" id="home" class="band save"><b class="ans">存好，回首頁</b></button>`);
 }
 const now=(P,el)=>{let n=0;P.forEach((x,i)=>{if(el>=x.at)n=i});return n};
 const VIEW={home,one,pick,scan,snap,edit,ice:step,cold:step};
@@ -407,8 +432,8 @@ app.addEventListener('click',e=>{
   if(b.dataset.n){S.c={...S.c,name:S.names[b.dataset.n],miss:S.c.miss.filter(x=>x!=='name')};$('c-name').value=S.c.name;return}
   if(b.dataset.a){const l=logs[b.dataset.id];if(l)on[b.dataset.a](l);return}
   const l=logs[S.id];
-  if(b.id.startsWith('r-')){put({...l,rate:b.id.slice(2),why:''});show()}
-  else if(b.id.startsWith('w-')){put({...l,why:b.id.slice(2)});show()}
+  if(b.id.startsWith('r-')){put({...l,rate:b.id.slice(2),why:''});calm=Date.now()+350;show()}
+  else if(b.id.startsWith('w-')){put({...l,why:b.id.slice(2)});calm=Date.now()+350;show()}
   else if(press[b.id])press[b.id]();
 });
 app.addEventListener('error',e=>{ // 照片檔不在了：換成畫的那杯，留下拍照的按鈕
