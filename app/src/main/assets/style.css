@@ -92,6 +92,10 @@ body{-webkit-tap-highlight-color:transparent;user-select:none}input,textarea{use
 .find dt{font-size:var(--text)}.find dd{margin:0;font-size:var(--text);white-space:nowrap}
 .find .hit{background:#bccfd4;border-color:#bccfd4;color:#2b221e}.find .hit dd{opacity:1;font-weight:900;font-size:var(--text)}
 .cam{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.cam button{padding:8px 2px}.cam [aria-pressed=true]{background:#f3ece5;color:#2b221e}
+/* 拍包裝正面：中間一顆大快門 */
+.snap{grid-template-columns:1fr 96px 1fr;gap:14px;align-items:center}.snap button.go,[data-skin=b] .snap button.go{width:96px;height:96px;padding:0;border-radius:50%}.snap #shutter{box-shadow:0 0 0 4px #3b2e28,0 0 0 7px #f3ece5;margin-block:8px}[data-skin=b] .snap #shutter{box-shadow:0 0 0 4px #dccb9c,0 0 0 7px #2b221e}
+button:disabled{opacity:.45}.sheet p.note{display:block;background:#ffffff1f}[data-skin=b] .sheet p.note{background:#ffffff8c}
+.look{background:#2b221e;grid-template-rows:auto minmax(0,1fr) auto}.look img{width:100%;height:100%;object-fit:contain;background:none;padding:0 16px 14px}
 
 /* ---------- 外觀 B：大數字，整個畫面就是杯子 ---------- */
 [data-skin=b]{--ice:#dccb9c;--iceInk:#2b221e;--go:#2b221e;--goInk:#dccb9c}
@@ -159,7 +163,7 @@ img{display:block;object-fit:cover;background:#8884}
 .log li.pic{grid-template-columns:84px minmax(0,1fr) auto}.log .pic p{grid-column:2/-1}
 .peek{grid-row:1/3;padding:0;align-self:start;border-radius:12px}
 .old button{display:flex;gap:14px;align-items:center}.old .thumb{width:60px;height:72px;flex:none}
-.shot{margin:0;display:grid;gap:4px}.shot img{height:34vh;max-width:100%;margin:auto;object-fit:contain;border-radius:14px}[data-skin=b] .shot img,[data-skin=b] .thumb{border-radius:0}
+.shot{margin:0;display:grid;gap:4px}.shot .do{display:inline-flex;gap:14px}.shot svg{margin:auto}.shot img{height:34vh;max-width:100%;margin:auto;object-fit:contain;border-radius:14px}[data-skin=b] .shot img,[data-skin=b] .thumb{border-radius:0}
 .big{border:0;padding:calc(12px + var(--st)) 16px calc(16px + var(--sb));width:100%;height:100%;max-width:none;max-height:none;background:#2b221e;color:#f3ece5}
 .big[open]{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:14px}.big img{width:100%;height:100%;object-fit:contain;background:none}
 @media(max-height:740px){.home svg,[data-skin=b] .num{display:none}.home section{padding-top:8px}.home .txt{gap:8px}}

@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -57,10 +58,11 @@ class MainActivity : ComponentActivity() {
     private val waiting = ArrayDeque<String>() // 頁面還沒好時先排隊的事件
     private var insets = "{\"t\":0,\"b\":0}"
 
-    private val askCamera = registerForActivityResult(RequestPermission()) { ok ->
-        if (ok) scanner.start() else send("scanError", JSONObject.quote("沒有相機權限，沒辦法掃描。請到手機設定裡允許，或自己填。"))
-    }
+    private var asked: ((Boolean) -> Unit)? = null // 等著相機權限的那件事；App 被重開過就不接著開鏡頭
+    private val askCamera = registerForActivityResult(RequestPermission()) { ok -> asked?.invoke(ok); asked = null }
     private val pick = registerForActivityResult(PickVisualMedia()) { uri -> if (uri != null) scanner.readImage(uri) }
+    private var snapNo = 0
+    private val pickSnap = registerForActivityResult(PickVisualMedia()) { uri -> if (uri != null) scanner.readSnap(snapNo, uri) }
     private val saveTo = registerForActivityResult(CreateDocument("application/zip")) { uri ->
         if (uri != null) thread {
             say(runCatching { writeBackup(contentResolver.openOutputStream(uri, "wt")!!) }.fold({ "備份存好了，照片也在裡面。" }, { "備份沒有存成功，請換個位置再試。" }))
@@ -111,7 +113,7 @@ class MainActivity : ComponentActivity() {
         root.addView(preview, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
-        scanner = Scanner(this, preview) { type, json -> send(type, json) }
+        scanner = Scanner(this, preview, ::newPhoto) { type, json -> send(type, json) }
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, w ->
             val bars = w.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -152,6 +154,13 @@ class MainActivity : ComponentActivity() {
     private fun say(text: String) = send("said", JSONObject.quote(text))
 
     private fun stored(): String = synchronized(file) { file.readFully().decodeToString() }
+
+    private fun newPhoto(bytes: ByteArray) = "p${System.currentTimeMillis()}.jpg".also { File(photos, it).writeBytes(bytes) }
+
+    private fun withCamera(then: (Boolean) -> Unit) = runOnUiThread {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) then(true)
+        else { asked = then; askCamera.launch(Manifest.permission.CAMERA) }
+    }
 
     /** 備份是一個 zip：drip-guide.json 加上 photos 資料夾 */
     private fun writeBackup(to: OutputStream) = ZipOutputStream(to.buffered()).use { zip ->
@@ -261,10 +270,17 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun scanStart() = runOnUiThread {
-            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scanner.start()
-            else askCamera.launch(Manifest.permission.CAMERA)
+        fun scanStart() = withCamera { ok ->
+            if (ok) scanner.start() else send("scanError", JSONObject.quote("沒有相機權限，沒辦法掃描。請到手機設定裡允許，或自己填。"))
         }
+
+        @JavascriptInterface
+        fun snapStart(n: Int) = withCamera { ok ->
+            if (ok) scanner.snapStart(n) else send("shot", "{\"n\":$n,\"off\":true,\"err\":\"沒有相機權限。請到手機設定裡允許，或選照片。\"}")
+        }
+
+        @JavascriptInterface fun snap(n: Int, l: Float, t: Float, r: Float, b: Float) = runOnUiThread { scanner.snap(n, RectF(l, t, r, b)) }
+        @JavascriptInterface fun snapPick(n: Int) = runOnUiThread { snapNo = n; pickSnap.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
 
         @JavascriptInterface fun scanStop() = runOnUiThread { scanner.stop() }
         @JavascriptInterface fun torch(on: Boolean) = runOnUiThread { scanner.torch(on) }
@@ -287,8 +303,7 @@ class MainActivity : ComponentActivity() {
         /** 把這次掃描的照片存成檔案，回傳檔名；沒有照片回空字串。 */
         @JavascriptInterface
         fun savePhoto(): String = runCatching {
-            val bytes = scanner.takePhoto() ?: return ""
-            "p${System.currentTimeMillis()}.jpg".also { File(photos, it).writeBytes(bytes) }
+            newPhoto(scanner.takePhoto() ?: return "")
         }.getOrDefault("")
 
         /** 刪掉沒有紀錄用到、而且放超過一天的照片。 */

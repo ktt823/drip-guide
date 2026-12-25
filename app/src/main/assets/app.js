@@ -139,7 +139,7 @@ const OUT=6,LAST=7,CROP='56 76 208 190';
 const MODE={ice:'冰手沖',cold:'冷泡'},RATE={good:'好喝',ok:'普通',bad:'不好喝','':'還沒評分'},WHY={bitter:'太苦或太澀',weak:'太淡',sour:'太酸',none:''};
 
 /* ---------- 狀態 ---------- */
-let up={},said='',page=0,seg=-1,rung=false,all=false,gone=null,eye=null;
+let up={},said='',page=0,seg=-1,rung=false,all=false,gone=null,eye=null,cam=null,tries=0,calm=0;
 const btn=(id,t,c='go',x='')=>`<button type="button" id="${id}" class="${c}" ${x}>${t}</button>`;
 const act=(a,id,t,c='link')=>`<button type="button" data-a="${a}" data-id="${id}" class="${c}">${t}</button>`;
 const nice=s=>s%60?(s>60?Math.floor(s/60)+' 分 ':'')+s%60+' 秒':s/60+' 分鐘';
@@ -162,7 +162,7 @@ function logHTML(){
   return (gone?`<p class="note undo">已刪除「${esc(title(gone))}」 ${btn('undo','復原','link')}</p>`:'')+
    (a.length?`<ul>${a.slice(0,n).map(l=>`<li class="${l.photo?'pic':''}">${l.photo?act('photo',l.id,img(l),'peek'):''}<h3>${esc(title(l))}</h3><span class="r ${l.rate}">${RATE[l.rate]}</span>
     <p>${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}<br>${params(l)}${l.why&&WHY[l.why]?`<br>${WHY[l.why]}`:''}${l.note?`<br>${esc(l.note)}`:''}</p>
-    <div class="do">${act('again',l.id,'再泡這包')}${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('del',l.id,'刪除')}</div></li>`).join('')}</ul>${a.length>n?btn('all',`看全部 ${a.length} 杯`,'sub'):''}`
+    <div class="do">${act('again',l.id,'再泡這包')}${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('snap',l.id,l.photo?'換照片':'拍照片')}${act('del',l.id,'刪除')}</div></li>`).join('')}</ul>${a.length>n?btn('all',`看全部 ${a.length} 杯`,'sub'):''}`
    :`<p style="margin-top:14px">還沒有紀錄。泡完第一杯，包裝照片、參數和你的評價就會出現在這裡。</p>`)+`<p class="tools">紀錄和照片都存在這支手機裡，換手機前先匯出備份。</p><div class="do tools">${btn('skin','換外觀','link')}${btn('export','匯出備份','link')}${btn('import','匯入備份','link')}${btn('check','檢查更新','link')}</div>${said?`<p class="note" role="status">${esc(said)}</p>`:''}`;
 }
 function home(){
@@ -225,12 +225,43 @@ function sawLines(lines){
   if(n>was)beep(1);
   if(n===4&&!eye.end)eye.end=setTimeout(finishScan,700);
 }
-function stopScan(){if(eye){clearTimeout(eye.end);eye=null;N&&N.scanStop()}document.documentElement.classList.remove('live')}
+function stopScan(){if(eye||cam){clearTimeout(eye?eye.end:cam.late);eye=cam=null;N&&N.scanStop()}document.documentElement.classList.remove('live')}
 function finishScan(){
   if(!eye)return;const t=eye.t,g=t.get(),names=t.names(),flat=Scan.norm(t.text()).replace(/\s+/g,'').toLowerCase();stopScan();
   const old=list().find(l=>l.name.length>1&&flat.includes(Scan.norm(l.name).replace(/\s+/g,'').toLowerCase()));
   const lost=['dose','ratio','temp','roast'].filter(k=>g[k]==null);if(!old&&!names.length&&lost.length===4){S={v:'pick',mode:S.mode,err:'沒有讀到字。換個亮一點的地方再掃一次，或自己填。'};return show()}
   openEdit(bean({name:old?old.name:names[0]||'',shop:old?old.shop:'',roast:g.roast||'',dose:g.dose??10,ratio:g.ratio??15,temp:g.temp??tempOf(g.roast),miss:lost,photo:(N&&N.savePhoto())||(old?old.photo:'')}),'photo',old?[]:names);
+}
+/* 拍包裝正面。S.was 是原來的確認頁，S.id 是要換照片的紀錄，兩個只會有一個。
+   cam 是這次開的鏡頭：n 是編號，手機回來的結果編號不同就不理；off 是鏡頭沒開成；photo 是拍好還沒決定要不要用的 */
+function openCam(){clearTimeout(cam&&cam.late);cam={n:++tries,torch:false,busy:false,err:'',off:false,photo:''};N&&N.snapStart(cam.n)}
+function snap(){
+  if(!cam)openCam();
+  const {photo,busy,err,off}=cam,bar=`<div class="bar">${btn('back','返回','link')}</div>`,dim=x=>x?'disabled':'';
+  document.documentElement.classList.toggle('live',!photo);
+  app.innerHTML=photo?`<main class="scan look">${bar}<img src="/photos/${photo}" alt="剛拍的照片"><div class="sheet"><h2 tabindex="-1">這張可以嗎？</h2>${btn('usePhoto','用這張')}${btn('retake','重拍','sub')}</div></main>`
+  :`<main class="scan">${bar}<div class="aim" id="aim" aria-label="鏡頭畫面，點一下對焦"></div>
+  <div class="sheet"><h2 tabindex="-1">${busy?'先別動，拍照中':'拍包裝正面'}</h2>${err?`<p class="note" role="alert">${esc(err)}</p>`:'<p>把包裝放進框裡，框外不會拍進去。</p>'}
+  <div class="cam snap">${btn('torch','補光','sub',`aria-pressed="${cam.torch}" ${dim(off)}`)}${off?btn('retake','重試'):btn('shutter','拍照','go',dim(busy))}${btn('album','選照片','sub',dim(busy))}</div></div></main>`;
+}
+function shoot(){
+  if(!cam||cam.busy||cam.off)return;
+  const a=$('aim').getBoundingClientRect(),n=cam.n;cam.busy=true;cam.err='';
+  cam.late=setTimeout(()=>sawShot({n,err:'相機沒有反應，再試一次。',off:true}),10000);
+  N&&N.snap(n,a.left/innerWidth,a.top/innerHeight,a.right/innerWidth,a.bottom/innerHeight);snap();
+}
+function sawShot(x){
+  if(S.v!=='snap'||!cam||x.n!==cam.n||cam.photo||cam.off)return;
+  clearTimeout(cam.late);cam={...cam,busy:false,err:String(x.err||''),off:!!x.off,photo:x.photo||''};
+  if(cam.photo||cam.off){N&&N.scanStop();cam.torch=false;calm=Date.now()+350}
+  snap();
+}
+// 離開拍照，回到原來的地方；有 photo 才換照片，其他都不動
+function leaveSnap(photo){
+  const {was,id,top}=S;calm=Date.now()+350;
+  if(was){S=photo?{...was,c:{...was.c,photo}}:was;return show()}
+  if(photo&&logs[id])logs[id]={...logs[id],photo};
+  page=1;goHome();$('pager').children[1].scrollTop=top||0;
 }
 // 帶入同一包、同一種做法的上次評價
 function openEdit(c,from,names=[]){
@@ -254,8 +285,9 @@ function edit(){
   <label for="c-roast">焙度<select class="fld" id="c-roast" data-k="roast"><option value="">不知道</option>${Object.keys(ROAST).map(r=>`<option ${r===c.roast?'selected':''}>${r}</option>`).join('')}</select>${c.miss.includes('roast')?'<small id="m-roast">沒讀到</small>':''}</label>
   ${S.mode==='ice'?f('temp','水溫（度）',80,96,1):''}</div></form>
   <dl class="sum" id="sum" aria-live="polite">${sumHTML()}</dl>${btn('begin','參數對，開始做')}${btn('repick','換一包','sub')}`,
-  c.photo?`<figure class="shot">${img(c,'')}<figcaption>這張會跟著紀錄存起來。${btn('nophoto','不要存','link')}</figcaption></figure>`:pic(S.mode==='ice'?{ice:1,level:.85}:{jar:1,bag:1,level:.9,lid:1,dark:1},CROP));
+  c.photo?`<figure class="shot">${img(c,'')}<figcaption>這張會跟著紀錄存起來。<span class="do">${btn('snap','換照片','link')}${btn('nophoto','不要存','link')}</span></figcaption></figure>`:noShot());
 }
+const noShot=()=>`<div class="shot">${pic(S.mode==='ice'?{ice:1,level:.85}:{jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}${btn('snap','拍包裝照片','sub')}</div>`;
 
 /* ---------- 引導步驟 ---------- */
 function step(){
@@ -304,8 +336,8 @@ function step(){
   <div class="main go-step">${pic(o)}<div class="txt">${o.lcd?`<div class="lcd" aria-hidden="true">${o.lcd}</div>`:''}<div class="txt" aria-live="polite"><h2 tabindex="-1">${h}</h2><p>${p}</p></div>${clock?`<div class="clock" id="clock" role="timer">${clock}</div>`:''}${extra}<div class="acts">${acts}</div></div></div></main>`;
 }
 const now=(P,el)=>{let n=0;P.forEach((x,i)=>{if(el>=x.at)n=i});return n};
-const VIEW={home,pick,scan,edit,ice:step,cold:step};
-function show(focus=true){if(S.v!=='scan')stopScan();N&&N.keepOn(S.v!=='home');VIEW[S.v]();keep();if(focus){scrollTo(0,0);const h=app.querySelector('h2[tabindex]');if(h)h.focus({preventScroll:true})}}
+const VIEW={home,pick,scan,snap,edit,ice:step,cold:step};
+function show(focus=true){if(S.v!=='scan'&&S.v!=='snap')stopScan();N&&N.keepOn(S.v!=='home');VIEW[S.v]();keep();if(focus){scrollTo(0,0);const h=app.querySelector('h2[tabindex]');if(h)h.focus({preventScroll:true})}}
 function go(v,i,x={}){S={v,i,mode:v,c:S.c,id:S.id,t0:0,...x};seg=-1;rung=false;show()}
 const goHome=()=>{S={v:'home'};show()};
 const newLog=(mode,x)=>{const id=S.id||'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.id=id;put(cup({...bean(S.c),miss:[],id,at:Date.now(),mode,...x}))};
@@ -314,7 +346,9 @@ const newLog=(mode,x)=>{const id=S.id||'l'+Date.now().toString(36)+Math.random()
 const press={
   goIce:()=>{S={v:'pick',mode:'ice'};show()},goIce2:()=>press.goIce(),goCold:()=>{S={v:'pick',mode:'cold'};show()},
   scan:()=>{S={v:'scan',mode:S.mode};show()},done:finishScan,gallery:()=>N&&N.pickImage(),
-  torch:()=>{eye.torch=!eye.torch;N&&N.torch(eye.torch);$('torch').setAttribute('aria-pressed',eye.torch)},
+  snap:()=>{S={v:'snap',mode:S.mode,was:S};show()},shutter:shoot,usePhoto:()=>leaveSnap(cam.photo),
+  retake:()=>{openCam();show()},album:()=>{calm=Date.now()+1000;N&&N.snapPick(cam.n)},
+  torch:()=>{const e=eye||cam;e.torch=!e.torch;N&&N.torch(e.torch);$('torch').setAttribute('aria-pressed',e.torch)},
   zoom:()=>{eye.zoom=eye.zoom>=3?1:eye.zoom+1;N&&N.zoom(eye.zoom);$('zoom').textContent=`放大 ${eye.zoom} 倍`},
   tab0:()=>slide(0),tab1:()=>slide(1),nophoto:()=>{S.c={...S.c,photo:''};show(false)},
   skin:()=>{skin=skin==='a'?'b':'a';wearSkin();keep();home()},
@@ -326,7 +360,7 @@ const press={
     if(bad){bad.focus();bad.reportValidity();$('sum').scrollIntoView({block:'nearest'});return}
     S.c=bean(S.c);S.id='';go(S.mode,0)},
   next:()=>{if(S.v==='cold'&&S.i===OUT&&logs[S.id])put({...logs[S.id],status:'done'});go(S.v,S.i+1,{jump:S.jump})},
-  back:()=>{if(S.v==='pick'||S.v==='home')return goHome();if(S.v==='scan'||S.v==='edit'){S={v:'pick',mode:S.mode};return show()}if(S.jump)return goHome();if(S.i)return go(S.v,S.i-1);S={v:'edit',mode:S.v,c:S.c,from:'old',tip:''};show()},
+  back:()=>{if(S.v==='snap')return leaveSnap();if(S.v==='pick'||S.v==='home')return goHome();if(S.v==='scan'||S.v==='edit'){S={v:'pick',mode:S.mode};return show()}if(S.jump)return goHome();if(S.i)return go(S.v,S.i-1);S={v:'edit',mode:S.v,c:S.c,from:'old',tip:''};show()},
   home:goHome,quit:goHome,
   start:()=>{S.t0=Date.now();seg=0;rung=false;step();keep()},
   fridge:()=>{const p=plan(),n=Date.now();newLog('cold',{status:'brewing',out:p.k==='short'?n+8*H:p.out});go('cold',5)},
@@ -340,11 +374,12 @@ const on={
   again:l=>{S={mode:l.mode};openEdit({...bean(l),ratio:l.baseRatio},'old')},
   use:l=>openEdit({...bean(l),ratio:l.baseRatio},'old'),
   photo:bigPhoto,
+  snap:l=>{S={v:'snap',mode:l.mode,id:l.id,top:$('pager').children[1].scrollTop};show()},
   del:l=>{gone=l;drop(l.id);home()}
 };
 app.addEventListener('click',e=>{
   if(e.target.id==='aim'){N&&N.focus(e.clientX/innerWidth,e.clientY/innerHeight);const a=e.target;a.style.setProperty('--x',e.offsetX+'px');a.style.setProperty('--y',e.offsetY+'px');a.classList.remove('tap');void a.offsetWidth;a.classList.add('tap');return}
-  const b=e.target.closest('button');if(!b)return;wake();said='';
+  const b=e.target.closest('button');if(!b||Date.now()<calm)return;wake();said='';
   if(b.dataset.n){S.c={...S.c,name:S.names[b.dataset.n],miss:S.c.miss.filter(x=>x!=='name')};$('c-name').value=S.c.name;return}
   if(b.dataset.a){const l=logs[b.dataset.id];if(l)on[b.dataset.a](l);return}
   const l=logs[S.id];
@@ -352,7 +387,12 @@ app.addEventListener('click',e=>{
   else if(b.id.startsWith('w-')){put({...l,why:b.id.slice(2)});show()}
   else if(press[b.id])press[b.id]();
 });
-app.addEventListener('error',e=>{const t=e.target;if(t.tagName==='IMG')(t.closest('.peek,.shot')||t).remove()},true); // 照片檔不在了
+app.addEventListener('error',e=>{ // 照片檔不在了：拿掉圖，留下拍照的按鈕
+  const t=e.target,li=t.closest('.log li'),fig=t.closest('.shot');if(t.tagName!=='IMG')return;
+  if(fig)fig.outerHTML=noShot();else if(li){li.classList.remove('pic');li.querySelector('[data-a=snap]').textContent='拍照片';t.closest('.peek').remove()}else t.remove();
+},true);
+// 離開 App 再回來，手機會自己關掉補光
+document.addEventListener('visibilitychange',()=>{const e=eye||cam,b=$('torch');if(!document.hidden&&e&&b){e.torch=false;b.setAttribute('aria-pressed',false)}});
 app.addEventListener('submit',e=>{e.preventDefault();press.begin()});
 let noteT;
 app.addEventListener('input',e=>{
@@ -386,7 +426,8 @@ setInterval(()=>{
 window.fromNative=(type,x)=>{
   if(type==='lines')sawLines(x);
   else if(type==='image'){if(S.v==='scan'){const L=x||[];eye.t=Scan.tracker();eye.t.add(L);eye.t.add(L);finishScan()}}
-  else if(type==='scanError'){S={v:'pick',mode:S.mode||'ice',err:x};show()}
+  else if(type==='shot')sawShot(x);
+  else if(type==='scanError'){if(S.v!=='scan'&&S.v!=='pick')return;S={v:'pick',mode:S.mode||'ice',err:x};show()}
   else if(type==='insets'){const s=document.documentElement.style;s.setProperty('--st',x.t+'px');s.setProperty('--sb',x.b+'px');if(!up.seen)lookUp()}
   else if(type==='release')sawRelease(x);
   else if(type==='update'){up={...up,...x};drawUp();if(x.st==='ready'&&S.v==='home'&&!document.hidden)press.install()} // 正在沖就不打斷，回首頁再裝
@@ -399,7 +440,8 @@ window.onBack=()=>{const d=document.querySelector('dialog');if(d){d.remove();ret
 /* ---------- 啟動：20 分鐘內被系統關掉就接著做 ---------- */
 {
   let m={};try{m=restore(N?N.load():localStorage.getItem('drip-guide'))}catch(e){}
-  const d=m.state||{},mode=pickOf(d.mode,['ice','cold']);
+  let d=m.state||{};if(d.v==='snap'){if(!d.was)page=1;d=d.was||{}} // 拍照拍到一半：回確認頁或紀錄頁，照片沒換
+  const mode=pickOf(d.mode,['ice','cold']);
   if(mode&&Date.now()-m.savedAt<20*6e4){
     if(d.v==='pick'||d.v==='scan')S={v:'pick',mode};
     else if(d.v==='edit'&&d.c)S={v:'edit',mode,c:bean(d.c),from:pickOf(d.from,['photo','old','hand'],'hand'),tip:String(d.tip||''),names:Array.isArray(d.names)?d.names.map(String):[]};
