@@ -15,8 +15,10 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   const h=()=>p.locator('h2').first().innerText(),shot=async n=>{const w=await p.evaluate(()=>document.documentElement.scrollWidth);if(w>W)ok(false,n+' 太寬 '+w);if(out&&W===412)await p.screenshot({path:`${out}/${skin}-${n}.png`});else if(out)await p.screenshot({path:`${out}/small-${skin}-${n}.png`})};
   await shot('home');
   ok(await p.evaluate(()=>{const r=document.getElementById('tab1').getBoundingClientRect();return r.top>0&&r.bottom<=innerHeight}),'首頁一打開就看得到「喝過的咖啡」');
-  const seen=()=>p.evaluate(()=>['#goIce2','#plan button'].every(q=>{const r=document.querySelector(q).getBoundingClientRect();return r.top>=0&&r.bottom<=document.getElementById('pager').getBoundingClientRect().bottom}));
-  ok(await seen(),'兩顆開始按鈕不用捲就看得到');ok(await p.evaluate(()=>[...document.querySelectorAll('.tab')].every(e=>e.offsetHeight>=48&&e.offsetWidth>=48)),'刊頭好按');
+  const seen=()=>p.evaluate(()=>['#goIce2','#goCold'].every(q=>{const r=document.querySelector(q).getBoundingClientRect();return r.top>=0&&r.bottom<=document.getElementById('pager').getBoundingClientRect().bottom+1}));
+  // 半版裡每隔 12px 點一次：除了改時間那一行，全都要算在同一塊
+  const whole=()=>p.evaluate(()=>[['.ice','goIce2'],['.night','goCold']].every(([q,id])=>{const r=document.querySelector('.home '+q).getBoundingClientRect();let n=0;for(let y=r.top+2;y<r.bottom-1;y+=12)for(let x=2;x<r.width;x+=12){const e=document.elementFromPoint(x,y);if(e.closest('label'))continue;if(e.id!==id)return false;n++}return n>200}));
+  ok(await seen(),'上下兩個半版不用捲就看得完');ok(await whole(),'半版整塊都點得到');await p.click('#goCold',{position:{x:W-6,y:6}});ok(await h()==='這次泡哪一包？'&&(await p.evaluate(()=>JSON.parse(localStorage.getItem('__disk')).state.mode))==='cold','點下半的角落就開始冷泡');await p.evaluate(()=>onBack());await p.click('#drink');ok(await p.locator('#drink').count()===1,'點時間不會跳走');ok(await p.evaluate(()=>[...document.querySelectorAll('.tab')].every(e=>e.offsetHeight>=48&&e.offsetWidth>=48)),'刊頭好按');
   {const cdp=await c.newCDPSession(p),T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y}]}),drag=async(d,y)=>{const x=W/2-d/2;await T('touchStart',x,y);for(let i=1;i<=12;i++){await T('touchMove',x+d*i/12,y);await new Promise(r=>setTimeout(r,16))}await T('touchEnd')},at=i=>p.waitForFunction(i=>{const g=document.getElementById('pager');return Math.abs(g.scrollLeft-i*g.clientWidth)<1&&document.getElementById('tab'+i).getAttribute('aria-current')==='true'},i);
   await drag(-W*.7,H*.6);await at(1);await drag(W*.7,H*.6);await at(0);await drag(-W*.7,60);await at(1);await drag(W*.7,60);await at(0);ok(true,'手指左右滑會換頁，從刊頭滑也行')}
   await p.click('#goIce2');await shot('pick');await p.click('#scan');
@@ -37,7 +39,7 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   await p.click('.peek');await shot('photo');ok(await p.evaluate(()=>onBack())===true&&await p.locator('dialog').count()===0,'返回鍵關掉大圖');
   await p.click('[data-a=del]');ok(await p.locator('.log li').count()===0,'可以刪除');await p.click('#undo');ok(await p.locator('.log li').count()===1&&await p.evaluate(()=>{const g=document.getElementById('pager');return g.scrollLeft>=g.clientWidth-1}),'復原後還在紀錄頁');
   ok(await p.evaluate(()=>onBack())===true,'紀錄頁按返回鍵回到泡咖啡');await p.waitForFunction(()=>document.getElementById('pager').scrollLeft<1);
-  await p.click('#goCold');await p.click('[data-a=use]');await p.click('#begin');for(let i=0;i<4;i++)await p.click('#next');await shot('fridge');await p.click('#fridge');await p.click('#alarm');
+  await p.click('#goCold',{position:{x:20,y:20}});await p.click('[data-a=use]');await p.click('#begin');for(let i=0;i<4;i++)await p.click('#next');await shot('fridge');await p.click('#fridge');await p.click('#alarm');
   ok(JSON.stringify((await p.evaluate(()=>__calls)).find(c=>c[0]==='alarm').slice(1,3))==='[7,30]','幫忙設 07:30 鬧鐘');await shot('night');await p.click('#home');
   ok((await p.innerText('.night')).includes('正在冰箱裡泡'),'首頁記得冰箱那瓶');
   await p.click('#goIce2');await p.click('#scan');for(let i=0;i<2;i++)await see([L('日曬 耶加雪菲'),L('10g')]);await p.click('#done');

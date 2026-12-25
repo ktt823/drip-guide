@@ -141,6 +141,8 @@ const MODE={ice:'冰手沖',cold:'冷泡'},RATE={good:'好喝',ok:'普通',bad:'
 /* ---------- 狀態 ---------- */
 let up={},said='',page=0,seg=-1,rung=false,all=false,gone=null,eye=null,cam=null,tries=0,calm=0;
 const btn=(id,t,c='go',x='')=>`<button type="button" id="${id}" class="${c}" ${x}>${t}</button>`;
+// 蓋滿整個半版的透明按鈕，點哪裡都算；要單獨點的東西疊在它上面
+const hit=(id,t,x='')=>`<button type="button" ${id?`id="${id}"`:''} class="whole" aria-label="${t}" ${x}></button>`;
 const act=(a,id,t,c='link')=>`<button type="button" data-a="${a}" data-id="${id}" class="${c}">${t}</button>`;
 const nice=s=>s%60?(s>60?Math.floor(s/60)+' 分 ':'')+s%60+' 秒':s/60+' 分鐘';
 const params=l=>{const r=recipe(l);return l.mode==='ice'?`粉 ${l.dose}g，熱水 ${r.hot}g，冰塊 ${r.ice}g，約 ${l.temp} 度`:`粉 ${l.dose}g，冷水 ${r.water}g`};
@@ -148,14 +150,14 @@ const params=l=>{const r=recipe(l);return l.mode==='ice'?`粉 ${l.dose}g，熱�
 /* ---------- 首頁 ---------- */
 function planHTML(){
   const p=plan(),h=Math.floor(p.left),m=Math.floor((p.left-h)*60);
-  if(p.k==='short')return `<p>只剩 ${h} 小時 ${m} 分，冷泡不夠久。今晚不用準備，起床直接做冰手沖。</p>`+btn('goIce','改走冰手沖','sub');
-  if(p.k==='early')return `<p>現在有點早，${when(p.from)} 再開始，起床就能喝。想先做也行，${when(p.out)} 要記得拿掉濾包。</p>`+btn('goCold','現在就泡');
-  return `<p>現在泡，${when(p.out)} 剛好可以喝。</p>`+btn('goCold','開始冷泡');
+  if(p.k==='short')return `<p>只剩 ${h} 小時 ${m} 分，冷泡不夠久。今晚不用準備，起床點上面做冰手沖。</p>`;
+  if(p.k==='early')return `<p>現在有點早，${when(p.from)} 再開始，起床就能喝。想先做也行，${when(p.out)} 要記得拿掉濾包。</p>`+hit('goCold','現在就泡');
+  return `<p>現在泡，${when(p.out)} 剛好可以喝。</p>`+hit('goCold','開始冷泡');
 }
 function brewHTML(b){
   const n=Date.now(),old=n-b.at>24*H;
   const t=old?'已經泡超過 24 小時，建議倒掉重做。':n<b.at+6*H?`正在冰箱裡泡，${when(b.out)} 拿掉濾包就能喝。`:`泡好了，最晚 ${when(Math.max(b.out,b.at+12*H))} 前拿掉濾包。`;
-  return `<p>${esc(title(b))}${t}</p>`+(old?'':act('open',b.id,'拿出來了','go'))+act('toss',b.id,'倒掉了，重新做一瓶','sub');
+  return `<p>${esc(title(b))}${t}</p>`+(old?'':`<p><b>拿出來了就點這裡。</b></p>`+hit('','拿出來了',`data-a="open" data-id="${b.id}"`))+act('toss',b.id,'倒掉了，重新做一瓶');
 }
 function logHTML(){
   const a=list().filter(l=>l.status==='done'),n=all?a.length:6;
@@ -168,7 +170,7 @@ function logHTML(){
 function home(){
   const b=brewing(),u=list().find(l=>l.status==='done'&&!l.rate&&Date.now()-l.at<48*H);
   const was=[...app.querySelectorAll('.pane')].map(e=>e.scrollTop),n=list().filter(l=>l.status==='done').length;
-  app.innerHTML=`<main class="pages"><div class="pager" id="pager"><nav class="tabs">${btn('tab0','<span>泡咖啡</span>','tab')}${btn('tab1',`<span>喝過的咖啡${n?' '+n:''}</span>`,'tab')}</nav><div class="pane home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="num" aria-hidden="true"><b>10<small>分鐘</small></b></div><div class="txt"><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${btn('goIce2','開始冰手沖')}${u?`<p>${esc(title(u))}還沒評分。</p>${act('rate',u.id,'說說好不好喝','sub')}`:''}</div></section>
+  app.innerHTML=`<main class="pages"><div class="pager" id="pager"><nav class="tabs">${btn('tab0','<span>泡咖啡</span>','tab')}${btn('tab1',`<span>喝過的咖啡${n?' '+n:''}</span>`,'tab')}</nav><div class="pane home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="num" aria-hidden="true"><b>10<small>分鐘</small></b></div><div class="txt"><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${hit('goIce2','開始冰手沖')}${u?act('rate',u.id,esc(title(u))+'還沒評分，說說好不好喝'):''}</div></section>
   <section class="night">${pic({jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}<div class="num" aria-hidden="true"><b>8<small>小時</small></b></div><div class="txt"><h2>明早再喝</h2>${b?brewHTML(b):`<p>用冷泡，不要熱沖後冰到隔天，那樣容易變苦澀。</p><label for="drink">幾點要喝<input type="time" id="drink" value="${drinkAt}"></label><div id="plan" class="txt">${planHTML()}</div>`}</div></section></div>
   <section class="pane log" aria-label="喝過的咖啡">${logHTML()}</section></div>
   <div id="up" class="up" role="status">${upHTML()}</div></main>`;
@@ -261,7 +263,7 @@ function leaveSnap(photo){
   const {was,id,top}=S;calm=Date.now()+350;
   if(was){S=photo?{...was,c:{...was.c,photo}}:was;return show()}
   if(photo&&logs[id])logs[id]={...logs[id],photo};
-  page=1;goHome();$('pager').children[1].scrollTop=top||0;
+  page=1;goHome();app.querySelector('.log').scrollTop=top||0;
 }
 // 帶入同一包、同一種做法的上次評價
 function openEdit(c,from,names=[]){
@@ -374,7 +376,7 @@ const on={
   again:l=>{S={mode:l.mode};openEdit({...bean(l),ratio:l.baseRatio},'old')},
   use:l=>openEdit({...bean(l),ratio:l.baseRatio},'old'),
   photo:bigPhoto,
-  snap:l=>{S={v:'snap',mode:l.mode,id:l.id,top:$('pager').children[1].scrollTop};show()},
+  snap:l=>{S={v:'snap',mode:l.mode,id:l.id,top:app.querySelector('.log').scrollTop};show()},
   del:l=>{gone=l;drop(l.id);home()}
 };
 app.addEventListener('click',e=>{
