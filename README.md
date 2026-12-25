@@ -28,6 +28,8 @@ node tests/flow.js
 
 推上 GitHub 會自動打包。在存放庫的 Settings、Secrets and variables、Actions 設好 `DRIP_KEYSTORE_BASE64` 和 `DRIP_KEYSTORE_PASSWORD`，出來的就是簽好章、可以直接安裝的 APK。
 
+設好密鑰後，只要改 `app/build.gradle.kts` 的 `versionCode`、`versionName` 和 `NEWS.md`（這版改了什麼，一句話），推上 main 就會發布新版本。App 每次打開會檢查，有新版本就在首頁通知。存放庫要是公開的，App 才看得到。
+
 在自己電腦打包時，正式版簽章用環境變數 `DRIP_KEYSTORE`（金鑰檔路徑）和 `DRIP_KEYSTORE_PASSWORD`。金鑰不進版本庫，遺失就不能更新已安裝的 App。
 
 標題字型是 Noto Sans TC 的子集，授權見 `licenses/`。

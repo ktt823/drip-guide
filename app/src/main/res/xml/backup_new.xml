@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 雲端備份上限 25MB，照片太多會讓紀錄也備份不了，所以照片只走換機傳輸 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="photos" />
+    </cloud-backup>
+</data-extraction-rules>

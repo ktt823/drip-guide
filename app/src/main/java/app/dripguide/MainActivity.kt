@@ -30,6 +30,7 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
@@ -38,6 +39,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -51,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private val file by lazy { AtomicFile(File(filesDir, "drip-guide.json")) }
     private val photos by lazy { File(filesDir, "photos").apply { mkdirs() } }
     private var pageReady = false
+    private val waiting = ArrayDeque<String>() // 頁面還沒好時先排隊的事件
     private var insets = "{\"t\":0,\"b\":0}"
 
     private val askCamera = registerForActivityResult(RequestPermission()) { ok ->
@@ -64,7 +68,10 @@ class MainActivity : ComponentActivity() {
     }
     private val openFrom = registerForActivityResult(OpenDocument()) { uri ->
         if (uri != null) thread {
-            runCatching { readBackup(contentResolver.openInputStream(uri)!!) }.fold({ send("import", JSONObject.quote(it)) }, { say("這個檔案打不開。") })
+            runCatching { readBackup(contentResolver.openInputStream(uri)!!) }.fold({ (json, lost) ->
+                send("import", JSONObject.quote(json))
+                if (lost) say("紀錄匯入了，但有些照片讀不到。")
+            }, { say("這個檔案打不開，或不是咖啡紀錄的備份。") })
         }
     }
 
@@ -83,7 +90,11 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = assets.shouldInterceptRequest(r.url)
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true // 只看 App 自己的頁面
-                override fun onPageFinished(v: WebView, url: String) { pageReady = true; send("insets", insets) }
+                override fun onPageFinished(v: WebView, url: String) { 
+                    pageReady = true
+                    send("insets", insets)
+                    while (waiting.isNotEmpty()) web.evaluateJavascript(waiting.removeFirst(), null)
+                }
 
                 /** 網頁引擎當掉或被系統收走時，重開畫面，不要讓整個 App 跟著關掉。短時間內連續當掉就放棄。 */
                 override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -125,12 +136,17 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         var lastGone = -10_000L
+        val DOWNLOAD = Any()
+        const val LATEST = "https://api.github.com/repos/ktt823/drip-guide/releases/latest"
         val PHOTO = Regex("[\\w-]+\\.jpg")
     }
 
     /** json 必須已經是合法的 JSON 文字 */
     private fun send(type: String, json: String) = runOnUiThread {
-        if (pageReady && !isDestroyed) web.evaluateJavascript("fromNative('$type',$json)", null)
+        val call = "fromNative('$type',$json)"
+        if (isDestroyed) return@runOnUiThread
+        if (pageReady) web.evaluateJavascript(call, null)
+        else if (type == "import" || type == "said") waiting.addLast(call) // 選檔案時 App 被系統重開，結果會比頁面早到
     }
 
     private fun say(text: String) = send("said", JSONObject.quote(text))
@@ -147,21 +163,90 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** 讀回備份，照片先放好，回傳紀錄。1.0 版的備份只有 JSON，也收。 */
-    private fun readBackup(from: InputStream): String = from.buffered().use { src ->
+    /** 讀回備份，照片先放好，回傳紀錄和「有沒有照片讀不到」。1.0 版的備份只有 JSON，也收。 */
+    private fun readBackup(from: InputStream): Pair<String, Boolean> = from.buffered().use { src ->
         src.mark(2)
         val zipped = src.read() == 'P'.code && src.read() == 'K'.code
         src.reset()
-        if (!zipped) return@use src.readBytes().decodeToString()
+        if (!zipped) return@use src.readBytes().decodeToString() to false
         var json = ""
+        var lost = false
         val zip = ZipInputStream(src)
         while (true) {
-            val e = zip.nextEntry ?: break
+            val e = runCatching { zip.nextEntry }.getOrElse { lost = true; null } ?: break
             val name = e.name.removePrefix("photos/")
             if (e.name == "drip-guide.json") json = zip.readBytes().decodeToString()
-            else if (PHOTO.matches(name) && !File(photos, name).exists()) File(photos, name).outputStream().use { zip.copyTo(it) }
+            else if (PHOTO.matches(name) && !File(photos, name).exists()) runCatching {
+                // 先寫暫存檔，完整了才改名，不留下壞照片
+                val part = File.createTempFile("photo", null, cacheDir)
+                try { part.outputStream().use { zip.copyTo(it) }; part.copyTo(File(photos, name)) } finally { part.delete() }
+            }.onFailure { lost = true }
         }
-        json
+        check(json.isNotEmpty())
+        json to lost
+    }
+
+    /* ---------- 更新：看 GitHub 上最新的 Release ---------- */
+    @Volatile private var apk: JSONObject? = null
+    private val apkFile get() = File(File(cacheDir, "update").apply { mkdirs() }, "${apk?.optLong("id")}.apk")
+
+    private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 20_000
+        setRequestProperty("User-Agent", "drip-guide")
+    }
+
+    private fun findRelease(ask: Boolean) = thread {
+        runCatching {
+            val c = open(LATEST)
+            // 404 代表還沒有發布過任何版本
+            if (c.responseCode != 200 && c.responseCode != 404) { if (ask) say("現在查不到，晚點再試。"); return@thread }
+            val r = if (c.responseCode == 404) JSONObject() else JSONObject(c.inputStream.use { it.readBytes().decodeToString() })
+            val files = r.optJSONArray("assets") ?: JSONArray()
+            File(cacheDir, "update").listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.delete() }
+            apk = List(files.length()) { files.getJSONObject(it) }.firstOrNull { it.getString("name").endsWith(".apk") }
+            val now = packageManager.getPackageInfo(packageName, 0).versionName
+            JSONObject().put("v", if (apk == null) now else r.getString("tag_name")).put("now", now).put("notes", r.optString("body")).put("ask", ask)
+        }.fold({ send("release", it.toString()) }, { if (ask) say("連不到網路，等一下再檢查。") })
+    }
+
+    /** 下載好就通知頁面，由頁面決定何時安裝，才不會打斷正在沖的咖啡。 */
+    private fun fetchApk() = thread {
+        runCatching {
+            val a = apk!!
+            val size = a.getLong("size")
+            val to = apkFile
+            synchronized(DOWNLOAD) { // 重開 App 又按一次更新時，等前一次下載完再用同一個檔
+                if (to.length() != size) {
+                    val part = File(to.path + ".part")
+                    open(a.getString("browser_download_url")).inputStream.use { save(it, part, size) }
+                    check(part.length() == size && part.renameTo(to))
+                }
+            }
+        }.fold({ send("update", "{\"st\":\"ready\"}") }, { send("update", "{\"st\":\"fail\"}") })
+    }
+
+    private fun save(from: InputStream, to: File, size: Long) = to.outputStream().use { out ->
+        val buf = ByteArray(64 * 1024)
+        var done = 0L
+        var shown = -1L
+        while (true) {
+            val n = from.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            done += n
+            val pct = done * 100 / size
+            if (pct != shown) { shown = pct; send("update", "{\"pct\":$pct}") }
+        }
+    }
+
+    /** 交給手機的安裝畫面。簽章不同的檔案，系統會拒絕安裝。 */
+    private fun openInstaller() {
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", apkFile)
+        val ok = runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }.isSuccess
+        send("update", if (ok) "{\"st\":\"open\"}" else "{\"st\":\"fail\"}")
     }
 
     /** 網頁呼叫的手機功能。這些方法跑在背景執行緒，碰畫面的要切回主執行緒。 */
@@ -213,6 +298,10 @@ class MainActivity : ComponentActivity() {
             val dayAgo = System.currentTimeMillis() - 86_400_000
             photos.listFiles()?.filter { it.name !in used && it.lastModified() < dayAgo }?.forEach { it.delete() }
         }
+
+        @JavascriptInterface fun checkUpdate(ask: Boolean) { findRelease(ask) }
+        @JavascriptInterface fun update() { fetchApk() }
+        @JavascriptInterface fun install() = runOnUiThread { openInstaller() }
 
         @JavascriptInterface
         fun exportLogs() = runOnUiThread { saveTo.launch("濾掛紀錄-${LocalDate.now()}.zip") }

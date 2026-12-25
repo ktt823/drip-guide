@@ -98,6 +98,10 @@ class Scanner(private val host: ComponentActivity, private val view: PreviewView
 
     /** 從相簿選的照片 */
     fun readImage(uri: Uri) {
+        try { worker.execute { readPicked(uri) } } catch (e: RejectedExecutionException) { } // 畫面已經關了
+    }
+
+    private fun readPicked(uri: Uri) {
         val image = runCatching { InputImage.fromFilePath(host, uri) }.getOrElse { return fail("這張照片打不開，換一張試試。") }
         picked = runCatching { shrink(uri) }.getOrNull()
         reader.process(image).addOnSuccessListener { send("image", json(it)) }.addOnFailureListener { fail("這張照片讀不到字，換一張或自己填。") }

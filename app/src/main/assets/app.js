@@ -37,11 +37,13 @@ function tune(l){
 /* ---------- 紀錄：存在手機裡 ---------- */
 const N=window.Native||null; // 手機功能，見 MainActivity.kt 的 Bridge
 let logs={},drinkAt='07:30',skin='a',S={v:'home'},savedAt=0;
-function restore(text){
+// adding：匯入備份時只補上沒有的，不蓋掉手機裡比較新的紀錄
+function restore(text,adding=false){
   const m=JSON.parse(text||'{}');
+  if(adding&&m.app!=='drip-guide')throw new Error('不是備份');
   if(/^\d\d:\d\d$/.test(m.drink))drinkAt=m.drink;
   skin=pickOf(m.skin,['a','b'],'a');
-  for(const x of Object.values(m.logs||{})){const l=cup(x);if(/^[\w-]+$/.test(l.id))logs[l.id]=l}
+  for(const x of Object.values(m.logs||{})){const l=cup(x);if(/^[\w-]+$/.test(l.id)&&!(adding&&logs[l.id]))logs[l.id]=l}
   return m;
 }
 const pack=()=>JSON.stringify({app:'drip-guide',v:1,drink:drinkAt,skin,logs,state:S,savedAt:Date.now()});
@@ -137,7 +139,7 @@ const OUT=6,LAST=7,CROP='56 76 208 190';
 const MODE={ice:'冰手沖',cold:'冷泡'},RATE={good:'好喝',ok:'普通',bad:'不好喝','':'還沒評分'},WHY={bitter:'太苦或太澀',weak:'太淡',sour:'太酸',none:''};
 
 /* ---------- 狀態 ---------- */
-let said='',page=0,seg=-1,rung=false,all=false,gone=null,eye=null;
+let up={},said='',page=0,seg=-1,rung=false,all=false,gone=null,eye=null;
 const btn=(id,t,c='go',x='')=>`<button type="button" id="${id}" class="${c}" ${x}>${t}</button>`;
 const act=(a,id,t,c='link')=>`<button type="button" data-a="${a}" data-id="${id}" class="${c}">${t}</button>`;
 const nice=s=>s%60?(s>60?Math.floor(s/60)+' 分 ':'')+s%60+' 秒':s/60+' 分鐘';
@@ -162,7 +164,7 @@ function logHTML(){
    (a.length?`<ul>${a.slice(0,n).map(l=>`<li class="${l.photo?'pic':''}">${l.photo?act('photo',l.id,img(l),'peek'):''}<h3>${esc(title(l))}</h3><span class="r ${l.rate}">${RATE[l.rate]}</span>
     <p>${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}<br>${params(l)}${l.why&&WHY[l.why]?`<br>${WHY[l.why]}`:''}${l.note?`<br>${esc(l.note)}`:''}</p>
     <div class="do">${act('again',l.id,'再泡這包')}${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('del',l.id,'刪除')}</div></li>`).join('')}</ul>${a.length>n?btn('all',`看全部 ${a.length} 杯`,'sub'):''}`
-   :`<p style="margin-top:14px">還沒有紀錄。泡完第一杯，包裝照片、參數和你的評價就會出現在這裡。</p>`)+`<p class="tools">紀錄和照片都存在這支手機裡，換手機前先匯出備份。</p><div class="do tools">${btn('skin','換外觀','link')}${btn('export','匯出備份','link')}${btn('import','匯入備份','link')}</div>${said?`<p class="note" role="status">${esc(said)}</p>`:''}`;
+   :`<p style="margin-top:14px">還沒有紀錄。泡完第一杯，包裝照片、參數和你的評價就會出現在這裡。</p>`)+`<p class="tools">紀錄和照片都存在這支手機裡，換手機前先匯出備份。</p><div class="do tools">${btn('skin','換外觀','link')}${btn('export','匯出備份','link')}${btn('import','匯入備份','link')}${btn('check','檢查更新','link')}</div>${said?`<p class="note" role="status">${esc(said)}</p>`:''}`;
 }
 function home(){
   const b=brewing(),u=list().find(l=>l.status==='done'&&!l.rate&&Date.now()-l.at<48*H);
@@ -170,11 +172,30 @@ function home(){
   app.innerHTML=`<main class="pages"><div class="pager" id="pager"><div class="pane home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="txt"><div class="num" aria-hidden="true">10<small>分鐘</small></div><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${btn('goIce2','開始冰手沖')}${u?`<p>${esc(title(u))}還沒評分。</p>${act('rate',u.id,'說說好不好喝','sub')}`:''}</div></section>
   <section class="night">${pic({jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}<div class="txt"><div class="num" aria-hidden="true">8<small>小時</small></div><h2>明早再喝</h2>${b?brewHTML(b):`<p>用冷泡，不要熱沖後冰到隔天，那樣容易變苦澀。</p><label for="drink">幾點要喝<input type="time" id="drink" value="${drinkAt}"></label><div id="plan" class="txt">${planHTML()}</div>`}</div></section></div>
   <section class="pane log">${logHTML()}</section></div>
+  <div id="up" class="up" role="status">${upHTML()}</div>
   <nav class="tabs">${btn('tab0','泡咖啡','tab')}${btn('tab1',`喝過的咖啡${n?' '+n:''}`,'tab')}</nav></main>`;
   // 重畫後留在原來那一頁、原來的捲動位置
   const g=$('pager');g.scrollLeft=page*g.clientWidth;[...g.children].forEach((e,i)=>{e.scrollTop=was[i]||0});
-  g.addEventListener('scroll',()=>{const i=Math.round(g.scrollLeft/g.clientWidth);if(i!==page){page=i;markTab()}},{passive:true});
+  g.addEventListener('scroll',()=>{if(!g.isConnected||!g.clientWidth)return;const i=Math.round(g.scrollLeft/g.clientWidth);if(i!==page){page=i;markTab()}},{passive:true});
   markTab();
+}
+/* 有新版本：首頁底部出現一條，按了就下載，再由手機的安裝畫面接手 */
+const newer=(a,b)=>{const p=v=>String(v).replace(/^v/,'').split('.').map(Number),x=p(a),y=p(b);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
+function upHTML(){
+  if(!up.v)return '';
+  const t={get:`下載中 ${up.pct||0}%`,ready:'新版本下載好了',open:'下載好了，按手機跳出的「更新」。',fail:'沒有更新成功，確認網路後再試一次。'}[up.st]||`有新版本 ${esc(up.v)}`;
+  return `<div><b>${t}</b>${!up.st&&up.notes?`<p>${esc(up.notes)}</p>`:''}</div>`+(up.st==='get'?'':btn(up.st==='ready'||up.st==='open'?'install':'update',{ready:'安裝',open:'再開一次',fail:'重試'}[up.st]||'更新','go'));
+}
+let looked=0;
+const lookUp=()=>{up.seen=1;looked=Date.now();N&&N.checkUpdate(false)};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&up.seen&&Date.now()-looked>12*H)lookUp()});
+const drawUp=()=>{const e=$('up');if(e)e.innerHTML=upHTML()};
+function sawRelease(x){
+  const has=newer(x.v,x.now);
+  if(has&&!(up.st&&up.st!=='fail'&&up.v===x.v.replace(/^v/,'')))up={seen:1,v:x.v.replace(/^v/,''),notes:String(x.notes||'').trim().slice(0,120)};
+  if(!has&&up.st!=='get')up={seen:1};
+  if(x.ask)said=has?`有新版本 ${up.v}，按下面的「更新」。`:`已經是最新版（${x.now}）。`;
+  if(S.v==='home')x.ask?home():drawUp();
 }
 /* 左右滑：第一頁泡咖啡，第二頁喝過的咖啡 */
 const markTab=()=>[0,1].forEach(i=>$('tab'+i).setAttribute('aria-current',i===page));
@@ -300,6 +321,7 @@ const press={
   tab0:()=>slide(0),tab1:()=>slide(1),nophoto:()=>{S.c={...S.c,photo:''};show(false)},
   skin:()=>{skin=skin==='a'?'b':'a';wearSkin();keep();home()},
   export:()=>{keep();N&&N.exportLogs()},import:()=>N&&N.importLogs(),
+  check:()=>{said='檢查中';home();N&&N.checkUpdate(true)},update:()=>{up={...up,st:'get',pct:0};drawUp();N&&N.update()},install:()=>N&&N.install(),
   alarm:()=>{const d=new Date(logs[S.id].out);if(!N||N.alarm(d.getHours(),d.getMinutes(),'冷泡咖啡好了，拿掉濾包')){S.rang=true;show()}else{const p=app.querySelector('.go-step p');p.textContent='這支手機沒辦法代設，請自己到時鐘設一個。'}},
   manual:()=>{S={v:'edit',mode:S.mode,c:bean({}),from:'hand',tip:''};show()},repick:()=>{S={v:'pick',mode:S.mode};show()},
   begin:()=>{const bad=[...document.querySelectorAll('#f input[type=number]')].find(e=>!e.value||+e.value<+e.min||+e.value>+e.max);
@@ -367,9 +389,11 @@ window.fromNative=(type,x)=>{
   if(type==='lines')sawLines(x);
   else if(type==='image'){if(S.v==='scan'){const L=x||[];eye.t=Scan.tracker();eye.t.add(L);eye.t.add(L);finishScan()}}
   else if(type==='scanError'){S={v:'pick',mode:S.mode||'ice',err:x};show()}
-  else if(type==='insets'){const s=document.documentElement.style;s.setProperty('--st',x.t+'px');s.setProperty('--sb',x.b+'px')}
+  else if(type==='insets'){const s=document.documentElement.style;s.setProperty('--st',x.t+'px');s.setProperty('--sb',x.b+'px');if(!up.seen)lookUp()}
+  else if(type==='release')sawRelease(x);
+  else if(type==='update'){up={...up,...x};drawUp();if(x.st==='ready'&&S.v==='home'&&!document.hidden)press.install()} // 正在沖就不打斷，回首頁再裝
   else if(type==='said'){said=x;if(S.v==='home')home()}
-  else if(type==='import'){try{const n=Object.keys(logs).length;restore(x);wearSkin();keep();said=`匯入完成，多了 ${Object.keys(logs).length-n} 筆紀錄。`}catch(e){said='這個檔案不是咖啡紀錄的備份。'}if(S.v==='home')home()}
+  else if(type==='import'){try{const n=Object.keys(logs).length;restore(x,true);wearSkin();keep();said=`匯入完成，多了 ${Object.keys(logs).length-n} 筆紀錄。原本就有的沒有動。`}catch(e){said='這個檔案不是咖啡紀錄的備份。'}if(S.v==='home')home()}
 };
 // 返回鍵：回 false 代表已經在首頁，讓系統關閉 App
 window.onBack=()=>{const d=document.querySelector('dialog');if(d){d.remove();return true}if(S.v==='home'){if(!page)return false;slide(0);return true}press.back();return true};

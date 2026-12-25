@@ -3,12 +3,14 @@ on:
   push:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+concurrency: { group: "build-${{ github.ref }}" }
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node --test tests/*.test.js
@@ -20,8 +22,13 @@ jobs:
           KEY: ${{ secrets.DRIP_KEYSTORE_BASE64 }}
           PASS: ${{ secrets.DRIP_KEYSTORE_PASSWORD }}
         run: |
+          # 從手機貼上時常會多出空格或換行，先清掉
+          KEY=$(printf %s "$KEY" | LC_ALL=C tr -cd 'A-Za-z0-9+/=')
+          PASS=$(printf %s "$PASS" | LC_ALL=C tr -cd '[:graph:]')
           [ -n "$KEY" ] || exit 0
-          echo "$KEY" | base64 -d > "$RUNNER_TEMP/drip.p12"
+          printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/drip.p12" &&
+            keytool -list -keystore "$RUNNER_TEMP/drip.p12" -storetype PKCS12 -storepass:env PASS -alias drip >/dev/null 2>&1 ||
+            { echo "::error::簽章密鑰或密碼不對，請重新貼上 DRIP_KEYSTORE_BASE64 和 DRIP_KEYSTORE_PASSWORD"; exit 1; }
           echo "DRIP_KEYSTORE=$RUNNER_TEMP/drip.p12" >> "$GITHUB_ENV"
           echo "DRIP_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
       - run: ./gradlew --no-daemon lintRelease assembleRelease
@@ -30,3 +37,19 @@ jobs:
           name: drip-guide
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+      # 版本號（versionName）還沒發布過、而且簽好章，就發一版。App 會從這裡看到新版本。
+      - name: 發布新版本
+        if: github.ref == 'refs/heads/main' && env.DRIP_KEYSTORE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^ *versionName *= *"\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          [ -n "$V" ] || { echo "::error::讀不到 versionName"; exit 1; }
+          if OUT=$(gh release view "v$V" --json isDraft --jq .isDraft 2>&1); then
+            [ "$OUT" = true ] || exit 0
+            gh release delete "v$V" --yes # 上次發布到一半留下的草稿
+          elif [ "$OUT" != "release not found" ]; then
+            echo "::error::$OUT"; exit 1
+          fi
+          cp app/build/outputs/apk/release/app-release.apk "drip-guide-$V.apk"
+          gh release create "v$V" "drip-guide-$V.apk" --target "$GITHUB_SHA" --title "v$V" --notes-file NEWS.md

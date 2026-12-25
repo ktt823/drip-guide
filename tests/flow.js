@@ -9,7 +9,7 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   const c=await b.newContext({viewport:{width:W,height:H},deviceScaleFactor:2,timezoneId:'Asia/Taipei',colorScheme:'light',isMobile:true,hasTouch:true}),p=await c.newPage();p.setDefaultTimeout(5000);
   p.on('pageerror',e=>ok(false,'程式錯誤 '+e.message));
   await p.addInitScript(s=>{const L=window.__calls=[];const k='__disk';window.Native={load:()=>localStorage.getItem(k)||JSON.stringify({skin:s}),save:t=>localStorage.setItem(k,t)};
-   for(const n of ['scanStart','scanStop','torch','zoom','focus','pickImage','keepOn','exportLogs','importLogs','keepPhotos'])Native[n]=(...a)=>{L.push([n,...a])};Native.savePhoto=()=>'p1.jpg';Native.alarm=(...a)=>{L.push(['alarm',...a]);return true}},skin);
+   for(const n of ['scanStart','scanStop','torch','zoom','focus','pickImage','keepOn','exportLogs','importLogs','keepPhotos','checkUpdate','update','install'])Native[n]=(...a)=>{L.push([n,...a])};Native.savePhoto=()=>'p1.jpg';Native.alarm=(...a)=>{L.push(['alarm',...a]);return true}},skin);
   await p.route('**/photos/*',r=>r.fulfill({contentType:'image/svg+xml',body:PHOTO}));await p.clock.install({time:new Date('2026-12-24T22:30:00+08:00')});await p.goto(url);await p.evaluate(()=>fromNative('insets',{t:32,b:20}));
   const swipe=async()=>{await p.click('#tab1');await p.waitForFunction(()=>{const g=document.getElementById('pager');return g.scrollLeft>=g.clientWidth-1})};
   const h=()=>p.locator('h2').first().innerText(),shot=async n=>{const w=await p.evaluate(()=>document.documentElement.scrollWidth);if(w>W)ok(false,n+' 太寬 '+w);if(out&&W===412)await p.screenshot({path:`${out}/${skin}-${n}.png`});else if(out)await p.screenshot({path:`${out}/small-${skin}-${n}.png`})};
@@ -38,6 +38,12 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   await p.click('#goIce2');await p.click('#scan');for(let i=0;i<2;i++)await see([L('日曬 耶加雪菲'),L('10g')]);await p.click('#done');
   ok((await p.innerText('.note')).includes('89 度'),'同一包會套用上次的評價');
   ok(await p.evaluate(()=>onBack())===true,'返回鍵回上一頁');await p.click('#quit');ok(await p.evaluate(()=>onBack())===false,'首頁按返回鍵離開');
+  {const last=n=>p.evaluate(n=>__calls.filter(c=>c[0]===n).length,n);await p.evaluate(()=>{const m=JSON.parse(localStorage.getItem('__disk')),k=Object.keys(m.logs).find(k=>m.logs[k].note);m.logs={[k]:{...m.logs[k],note:'舊的',rate:''},lnew:{...m.logs[k],id:'lnew',name:'新來的'}};fromNative('import',JSON.stringify(m))});
+  const t=await p.innerText('.log');ok(t.includes('多了 1 筆')&&t.includes('有柑橘味')&&!t.includes('舊的')&&t.includes('新來的'),'匯入只補沒有的，不蓋掉新的紀錄');await p.evaluate(()=>fromNative('import','{"a":1}'));ok((await p.innerText('.log')).includes('不是咖啡紀錄'),'匯入別的檔案有提示');
+  await p.evaluate(()=>fromNative('release',{v:'v9',now:'1',notes:''}));await p.click('#goIce2');await p.evaluate(()=>fromNative('update',{st:'ready'}));ok(await last('install')===0,'沖到一半不跳出安裝');await p.click('#quit');await p.click('#install');ok(await last('install')===1,'回首頁可以安裝');await p.evaluate(()=>fromNative('release',{v:'v1',now:'1',notes:''}))}
   await p.evaluate(()=>fromNative('import','{壞掉'));ok((await p.innerText('.log')).includes('不是咖啡紀錄'),'匯入壞檔有提示');
+ await p.click('#check');await p.evaluate(()=>fromNative('release',{v:'1.2',now:'1.2',notes:'',ask:true}));ok((await p.innerText('.log')).includes('已經是最新版（1.2）')&&!await p.innerText('#up'),'沒有新版本會說明');
+  await p.evaluate(()=>fromNative('release',{v:'v1.10',now:'1.9',notes:'冰手沖步驟更清楚。',ask:false}));await p.evaluate(()=>onBack());await p.waitForFunction(()=>document.getElementById('pager').scrollLeft<1);ok((await p.innerText('#up')).includes('有新版本 1.10'),'有新版本會通知');ok(await p.getAttribute('#tab0','aria-current')==='true','滑回來後「泡咖啡」有亮');await shot('update');
+  await p.click('#update');await p.evaluate(()=>fromNative('update',{pct:45}));ok((await p.innerText('#up')).includes('45%')&&(await p.evaluate(()=>__calls.map(c=>c[0]))).includes('update'),'按更新會下載');await p.evaluate(()=>fromNative('update',{st:'fail'}));ok((await p.innerText('#up')).includes('重試'),'下載失敗可以重試');
  }));
  await b.close()})();
