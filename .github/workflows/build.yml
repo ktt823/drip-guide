@@ -31,7 +31,7 @@ jobs:
             { echo "::error::簽章密鑰或密碼不對，請重新貼上 DRIP_KEYSTORE_BASE64 和 DRIP_KEYSTORE_PASSWORD"; exit 1; }
           echo "DRIP_KEYSTORE=$RUNNER_TEMP/drip.p12" >> "$GITHUB_ENV"
           echo "DRIP_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
-      - run: ./gradlew --no-daemon lintRelease assembleRelease
+      - run: ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: drip-guide

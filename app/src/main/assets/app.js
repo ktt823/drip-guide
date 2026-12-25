@@ -179,7 +179,7 @@ function one(){
    <p>${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}</p>
    <dl class="sum">${d('咖啡粉',l.dose+'g')+(l.mode==='ice'?d('水溫',l.temp+' 度')+d('熱水',r.hot+'g')+d('冰塊',r.ice+'g'):d('冷開水',r.water+'g'))}</dl>
    ${l.why&&WHY[l.why]||l.note?`<p>${[WHY[l.why],esc(l.note||'')].filter(Boolean).join('<br>')}</p>`:''}
-   ${act('again',l.id,'再泡這包','go')}<div class="do">${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('snap',l.id,l.photo?'換照片':'拍照片')}${act('del',l.id,'刪除')}</div></div></div></main>`;
+   ${S.err?`<p class="note" role="alert">${esc(S.err)}</p>`:''}${act('again',l.id,'再泡這包','go')}<div class="do">${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('snap',l.id,l.photo?'換照片':'拍照片')}${l.photo&&l.photo[0]!=='c'?act('trim',l.id,'裁掉背景'):''}${act('del',l.id,'刪除')}</div></div></div></main>`;
 }
 function home(){
   const b=brewing(),u=list().find(l=>l.status==='done'&&!l.rate&&Date.now()-l.at<48*H);
@@ -249,13 +249,15 @@ function finishScan(){
   openEdit(bean({name:old?old.name:names[0]||'',shop:old?old.shop:'',roast:g.roast||'',dose:g.dose??10,ratio:g.ratio??15,temp:g.temp??tempOf(g.roast),miss:lost,photo:(N&&N.savePhoto())||(old?old.photo:'')}),'photo',old?[]:names);
 }
 /* 拍包裝正面。S.was 是原來的確認頁，S.id 是要換照片的紀錄，兩個只會有一個。
-   cam 是這次開的鏡頭：n 是編號，手機回來的結果編號不同就不理；off 是鏡頭沒開成；photo 是拍好還沒決定要不要用的 */
+   cam 是這次開的鏡頭：n 是編號，手機回來的結果編號不同就不理；off 是鏡頭沒開成；photo 是拍好還沒決定要不要用的，已經裁掉背景；full 是沒裁的原圖，whole 是現在看原圖 */
 function openCam(){clearTimeout(cam&&cam.late);cam={n:++tries,torch:false,busy:false,err:'',off:false,photo:''};N&&N.snapStart(cam.n)}
+// 以前的照片裁掉背景：手機裁好會送 shot 回來，再讓人看過
+function trimOld(l){clearTimeout(cam&&cam.late);cam={n:++tries,late:setTimeout(()=>sawShot({n:cam&&cam.n,err:'手機沒有反應，照片沒有動。'}),10000)};app.querySelector('[data-a=trim]').textContent='裁切中';N&&N.trim(cam.n,l.photo)}
 function snap(){
   if(!cam)openCam();
-  const {photo,busy,err,off}=cam,bar=`<div class="bar">${btn('back','返回','link')}</div>`,dim=x=>x?'disabled':'';
+  const {photo,full,whole,busy,err,off}=cam,bar=`<div class="bar">${btn('back','返回','link')}</div>`,dim=x=>x?'disabled':'';
   document.documentElement.classList.toggle('live',!photo);
-  app.innerHTML=photo?`<main class="scan look">${bar}<img src="/photos/${photo}" alt="剛拍的照片"><div class="sheet"><h2 tabindex="-1">這張可以嗎？</h2>${btn('usePhoto','用這張')}${btn('retake','重拍','sub')}</div></main>`
+  app.innerHTML=photo?`<main class="scan look">${bar}<img src="/photos/${whole?full:photo}" alt="${full&&!whole?'裁好的照片':'原本的照片'}"><div class="sheet"><h2 tabindex="-1">這張可以嗎？</h2>${full?`<p>${whole?'這是原圖，背景會一起存。':'只留下包裝，背景裁掉了。'}</p>`:''}${btn('usePhoto','用這張')}<div class="cam two">${full?btn('whole',whole?'看裁好的':'看原圖','sub'):''}${btn('retake','重拍','sub')}</div></div></main>`
   :`<main class="scan">${bar}<div class="aim" id="aim" aria-label="鏡頭畫面，點一下對焦"></div>
   <div class="sheet"><h2 tabindex="-1">${busy?'先別動，拍照中':'拍包裝正面'}</h2>${err?`<p class="note" role="alert">${esc(err)}</p>`:'<p>把包裝放進框裡，框外不會拍進去。</p>'}
   <div class="cam snap">${btn('torch','補光','sub',`aria-pressed="${cam.torch}" ${dim(off)}`)}${off?btn('retake','重試'):btn('shutter','拍照','go',dim(busy))}${btn('album','選照片','sub',dim(busy))}</div></div></main>`;
@@ -267,8 +269,12 @@ function shoot(){
   N&&N.snap(n,a.left/innerWidth,a.top/innerHeight,a.right/innerWidth,a.bottom/innerHeight);snap();
 }
 function sawShot(x){
+  if(S.v==='one'&&cam&&x.n===cam.n){ // 以前的照片裁好了，或裁不出來
+    clearTimeout(cam.late);const l=logs[S.id];if(!x.photo){S={...S,err:String(x.err||'')};return show(false)}
+    S={v:'snap',id:l.id};cam={n:cam.n,torch:false,photo:x.photo,full:l.photo};calm=Date.now()+350;return show();
+  }
   if(S.v!=='snap'||!cam||x.n!==cam.n||cam.photo||cam.off)return;
-  clearTimeout(cam.late);cam={...cam,busy:false,err:String(x.err||''),off:!!x.off,photo:x.photo||''};
+  clearTimeout(cam.late);cam={...cam,busy:false,err:String(x.err||''),off:!!x.off,photo:x.photo||'',full:x.full||''};
   if(cam.photo||cam.off){N&&N.scanStop();cam.torch=false;calm=Date.now()+350}
   snap();
 }
@@ -362,7 +368,7 @@ const newLog=(mode,x)=>{const id=S.id||'l'+Date.now().toString(36)+Math.random()
 const press={
   goIce:()=>{S={v:'pick',mode:'ice'};show()},goIce2:()=>press.goIce(),goCold:()=>{S={v:'pick',mode:'cold'};show()},
   scan:()=>{S={v:'scan',mode:S.mode};show()},done:finishScan,gallery:()=>N&&N.pickImage(),
-  snap:()=>{S={v:'snap',mode:S.mode,was:S};show()},shutter:shoot,usePhoto:()=>leaveSnap(cam.photo),
+  snap:()=>{S={v:'snap',mode:S.mode,was:S};show()},shutter:shoot,usePhoto:()=>leaveSnap(cam.whole?cam.full:cam.photo),whole:()=>{cam.whole=!cam.whole;snap()},
   retake:()=>{openCam();show()},album:()=>{calm=Date.now()+1000;N&&N.snapPick(cam.n)},
   torch:()=>{const e=eye||cam;e.torch=!e.torch;N&&N.torch(e.torch);$('torch').setAttribute('aria-pressed',e.torch)},
   zoom:()=>{eye.zoom=eye.zoom>=3?1:eye.zoom+1;N&&N.zoom(eye.zoom);$('zoom').textContent=`放大 ${eye.zoom} 倍`},
@@ -392,6 +398,7 @@ const on={
   photo:bigPhoto,
   cup:l=>{logTop=app.querySelector('.log').scrollTop;S={v:'one',id:l.id};show()},
   snap:l=>{S={v:'snap',mode:l.mode,id:l.id};show()},
+  trim:trimOld,
   del:l=>{gone=l;drop(l.id);page=1;goHome()}
 };
 app.addEventListener('click',e=>{

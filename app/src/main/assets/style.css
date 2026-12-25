@@ -169,7 +169,7 @@ img{display:block;object-fit:cover;background:#8884}
 .home input[type=time]{font-size:var(--head);border:0;border-radius:0;padding:0;min-height:52px}
 
 /* ---------- 喝過的咖啡：相簿或列表，整塊點進去看那一杯 ---------- */
-.log .do{display:flex;flex-wrap:wrap;gap:4px 18px}
+.log .do{display:flex;flex-wrap:wrap;gap:4px 18px}.log .do,.bar>button.link:first-child,.home button.link{margin-left:-4px}
 .looks{display:flex;gap:26px}.as{padding:0;min-width:48px;text-align:start;opacity:.7}.as[aria-pressed=true]{opacity:1;font-weight:900;text-decoration:underline 3px;text-underline-offset:8px}[data-skin=b] .as{border-radius:0}
 .album,.list{list-style:none;padding:0;margin-block:10px 0}
 .cell{display:grid;width:100%;padding:0;text-align:start;border-radius:14px;line-height:1.4}.cell:active{opacity:.6}
@@ -183,3 +183,4 @@ img{display:block;object-fit:cover;background:#8884}
 .one .peek{padding:0;width:100%;border-radius:14px}.one .face{width:100%;height:33vh;object-fit:cover}.one .face svg,[data-skin=b] .one .face svg{display:block;width:auto;height:80%;margin:0}
 .one .hd{display:flex;gap:14px;justify-content:space-between;align-items:start}.one h2{font-family:sans-serif;overflow-wrap:anywhere}.one .r{margin-top:2px}
 .one .sum{background:light-dark(#efe9e1,#3b2e28);color:inherit}[data-skin=b] .one .sum{background:#efe6cd}
+.look .cam.two{display:flex}.look .cam.two>*{flex:1}

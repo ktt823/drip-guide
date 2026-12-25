@@ -9,7 +9,7 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   const c=await b.newContext({viewport:{width:W,height:H},deviceScaleFactor:2,timezoneId:'Asia/Taipei',colorScheme:'light',isMobile:true,hasTouch:true}),p=await c.newPage();p.setDefaultTimeout(5000);
   p.on('pageerror',e=>ok(false,'程式錯誤 '+e.message));
   await p.addInitScript(s=>{const L=window.__calls=[];const k='__disk';window.Native={load:()=>localStorage.getItem(k)||JSON.stringify({skin:s}),save:t=>localStorage.setItem(k,t)};
-   for(const n of ['scanStart','scanStop','snapStart','snap','snapPick','torch','zoom','focus','pickImage','keepOn','exportLogs','importLogs','keepPhotos','checkUpdate','update','install'])Native[n]=(...a)=>{L.push([n,...a])};Native.savePhoto=()=>'p1.jpg';Native.alarm=(...a)=>{L.push(['alarm',...a]);return true}},skin);
+   for(const n of ['scanStart','scanStop','snapStart','snap','snapPick','trim','torch','zoom','focus','pickImage','keepOn','exportLogs','importLogs','keepPhotos','checkUpdate','update','install'])Native[n]=(...a)=>{L.push([n,...a])};Native.savePhoto=()=>'p1.jpg';Native.alarm=(...a)=>{L.push(['alarm',...a]);return true}},skin);
   await p.route('**/photos/*',r=>r.fulfill({contentType:'image/svg+xml',body:PHOTO}));await p.clock.install({time:new Date('2026-12-24T22:30:00+08:00')});await p.goto(url);await p.evaluate(()=>fromNative('insets',{t:32,b:20}));
   const swipe=async()=>{await p.click('#tab1');await p.waitForFunction(()=>{const g=document.getElementById('pager');return g.scrollLeft>=g.clientWidth-1})};
   const h=()=>p.locator('h2').first().innerText(),shot=async n=>{const w=await p.evaluate(()=>document.documentElement.scrollWidth);if(w>W)ok(false,n+' 太寬 '+w);if(out&&W===412)await p.screenshot({path:`${out}/${skin}-${n}.png`});else if(out)await p.screenshot({path:`${out}/small-${skin}-${n}.png`})};
@@ -104,6 +104,15 @@ async function front(p,{skin,shot,h,W,H}){
   await cell('q2').scrollIntoViewIfNeeded();await p.evaluate(()=>{document.querySelector('.log').scrollTop+=40});const y=await top();await cell('q2').click();await link('q2').click();await p.click('#shutter');await reply({photo:'n2.jpg'});await back();await calm();ok(await h()==='共用照片','不用這張，回到那一杯');await back();ok(y>0&&same((await disk()).logs,now)&&Math.abs(await top()-y)<2,'紀錄拍了不用，照片沒換，停在原來的位置');
   await cell('q3').click();await link('q3').click();await p.reload();await p.evaluate(()=>fromNative('insets',{t:32,b:20}));ok(await h()==='沒照片的'&&same((await disk()).logs,now),'從紀錄拍照時 App 被關掉，回到那一杯');
   await link('q3').click();await p.click('#shutter');await reply({photo:'n3.jpg'});await p.click('#usePhoto');ok(same((await disk()).logs,{...now,q3:{...now.q3,photo:'n3.jpg'}})&&await link('q3').innerText()==='換照片','沒照片的舊紀錄可以補');await calm();await back();
+  // 自動裁掉背景：先看裁好的，可以換回原圖；以前的照片也能裁
+  {const one=async()=>(await disk()).logs.q3.photo,look=()=>p.getAttribute('.look img','src'),trim=p.locator('[data-a=trim][data-id=q3]');
+  await cell('q3').click();await link('q3').click();await p.click('#shutter');await reply({photo:'c1.jpg',full:'p1.jpg'});ok((await look()).endsWith('c1.jpg')&&await p.innerText('#whole')==='看原圖'&&await inView(p.locator('.look button, .look img')),'拍完先看裁好的');await shot('trim');
+  await p.click('#whole');ok((await look()).endsWith('p1.jpg'),'可以看原圖');await p.click('#usePhoto');await calm();ok(await one()==='p1.jpg'&&await trim.count()===1,'選原圖就存原圖，之後還能裁');await shot('one-trim');
+  await trim.click();ok(await trim.innerText()==='裁切中'&&same((await calls('trim')).at(-1).slice(2),['p1.jpg']),'以前的照片請手機裁');const n=(await calls('trim')).at(-1)[1],say=x=>p.evaluate(x=>fromNative('shot',x),{n,...x});
+  await say({err:'找不到包裝的邊，照片沒有動。',off:false});ok((await p.innerText('.one')).includes('找不到包裝的邊')&&await one()==='p1.jpg'&&await trim.innerText()==='裁掉背景','裁不出來有說明，照片沒動');
+  await trim.click();const m=(await calls('trim')).at(-1)[1];await p.evaluate(n=>fromNative('shot',{n,photo:'late.jpg'}),n);ok(await p.locator('.look').count()===0,'上一次慢到的不理');await p.evaluate(n=>fromNative('shot',{n,photo:'c2.jpg'}),m);await calm();ok((await look()).endsWith('c2.jpg'),'裁好先給人看');
+  await back();await calm();ok(await one()==='p1.jpg','看了不要就不換');await trim.click();await p.evaluate(n=>fromNative('shot',{n,photo:'c3.jpg'}),(await calls('trim')).at(-1)[1]);await calm();await p.click('#usePhoto');await calm();ok(await one()==='c3.jpg'&&await trim.count()===0,'裁好的存起來，不再問');
+  await back()}
   // 照片檔不見了，還是能拍
   await p.route('**/photos/gone.jpg',r=>r.abort());await p.evaluate(()=>fromNative('import',JSON.stringify({app:'drip-guide',logs:{q4:{id:'q4',name:'照片不見了',photo:'gone.jpg',at:Date.now()}}})));
   await p.waitForFunction(()=>document.querySelector('[data-id=q4] span.face'));await cell('q4').click();await p.waitForFunction(()=>document.querySelector('.one span.face'));ok(await link('q4').innerText()==='拍照片','照片檔不見的紀錄可以重拍');

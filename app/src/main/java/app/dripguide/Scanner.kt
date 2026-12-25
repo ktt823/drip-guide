@@ -2,7 +2,9 @@ package app.dripguide
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
 import android.util.Size
@@ -25,6 +27,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
+import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
@@ -35,11 +38,12 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 
 /** 連續讀鏡頭畫面裡的字。預設放大 2 倍，讓手機離遠一點，避開太近對不到焦的問題。 */
 class Scanner(
     private val host: ComponentActivity, private val view: PreviewView,
-    private val save: (ByteArray) -> String, private val send: (String, String) -> Unit,
+    private val save: (ByteArray, Boolean) -> String, private val send: (String, String) -> Unit,
 ) {
     private val reader = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
     private val worker = Executors.newSingleThreadExecutor()
@@ -51,8 +55,9 @@ class Scanner(
     @Volatile private var on = false // 正在連續讀字
 
     // 這次掃描要留下的包裝照片：picked 是自己選的，best 是鏡頭裡讀到最多字的那一格
-    @Volatile private var picked: ByteArray? = null
-    @Volatile private var best: ByteArray? = null
+    private class Shot(val jpeg: ByteArray, val lines: List<FloatArray>) // lines 是每行字的四個角，用來裁掉背景
+    @Volatile private var picked: Shot? = null
+    @Volatile private var best: Shot? = null
     private var bestScore = 0
 
     fun start() {
@@ -116,7 +121,42 @@ class Scanner(
     fun readSnap(n: Int, uri: Uri) = later.execute { keepShot(n, "這張照片打不開，換一張試試。") { shrink(uri) } }
 
     private fun keepShot(n: Int, sorry: String = "照片沒有存成功，再試一次。", make: () -> ByteArray) {
-        runCatching { save(make()) }.fold({ send("shot", JSONObject().put("n", n).put("photo", it).toString()) }, { shotFail(n, sorry) })
+        runCatching {
+            val whole = make()
+            val neat = trim(whole) ?: return@runCatching JSONObject().put("photo", save(whole, false))
+            JSONObject().put("photo", save(neat, true)).put("full", save(whole, false)) // 裁得不好可以換回原圖
+        }.fold({ send("shot", it.put("n", n).toString()) }, { shotFail(n, sorry) })
+    }
+
+    /** 以前存的照片，拿來裁掉背景 */
+    fun trimOld(n: Int, read: () -> ByteArray) = later.execute {
+        runCatching { trim(read())?.let { save(it, true) } }.getOrNull()
+            ?.let { send("shot", JSONObject().put("n", n).put("photo", it).toString()) }
+            ?: shotFail(n, "找不到包裝的邊，照片沒有動。可以按「換照片」重拍。")
+    }
+
+    /* ---------- 裁掉背景：找出包裝在哪裡，轉正後只留那一塊。找不到就回 null ---------- */
+    private fun trim(whole: ByteArray): ByteArray? = runCatching {
+        val b = BitmapFactory.decodeByteArray(whole, 0, whole.size)
+        trim(b, corners(Tasks.await(reader.process(InputImage.fromBitmap(b, 0)), 6, TimeUnit.SECONDS), b.width, b.height))
+    }.getOrNull()
+
+    private fun trim(b: Bitmap, lines: List<FloatArray>): ByteArray? {
+        val k = 320f / maxOf(b.width, b.height)
+        val small = Bitmap.createScaledBitmap(b, maxOf(1, (b.width * k).toInt()), maxOf(1, (b.height * k).toInt()), true)
+        val px = IntArray(small.width * small.height)
+        small.getPixels(px, 0, small.width, 0, 0, small.width, small.height)
+        val cut = Trim.find(px, small.width, small.height, lines) ?: return null
+        val up = b.width.toFloat() / small.width
+        val out = Bitmap.createBitmap(maxOf(1, ((cut.r - cut.l) * up).toInt()), maxOf(1, ((cut.b - cut.t) * up).toInt()), Bitmap.Config.ARGB_8888)
+        val m = Matrix().apply { setRotate(-cut.angle, b.width / 2f, b.height / 2f); postTranslate(-cut.l * up, -cut.t * up) }
+        Canvas(out).apply { drawColor(cut.paper); drawBitmap(b, m, Paint(Paint.FILTER_BITMAP_FLAG)) }
+        return jpeg(out, 0)
+    }
+
+    /** 每行字的四個角，換成 0 到 1 */
+    private fun corners(text: Text, w: Int, h: Int) = text.textBlocks.flatMap { it.lines }.mapNotNull { l ->
+        l.cornerPoints?.takeIf { it.size == 4 }?.let { q -> FloatArray(8) { if (it % 2 == 0) q[it / 2].x / w.toFloat() else q[it / 2].y / h.toFloat() } }
     }
 
     private fun shotFail(n: Int, message: String, off: Boolean = false) =
@@ -170,8 +210,11 @@ class Scanner(
 
     private fun readPicked(uri: Uri) {
         val image = runCatching { InputImage.fromFilePath(host, uri) }.getOrElse { return fail("這張照片打不開，換一張試試。") }
-        picked = runCatching { shrink(uri) }.getOrNull()
-        reader.process(image).addOnSuccessListener { send("image", json(it)) }.addOnFailureListener { fail("這張照片讀不到字，換一張或自己填。") }
+        val photo = runCatching { shrink(uri) }.getOrNull()
+        reader.process(image).addOnSuccessListener { text ->
+            picked = photo?.let { Shot(it, corners(text, image.width, image.height)) }
+            send("image", json(text))
+        }.addOnFailureListener { fail("這張照片讀不到字，換一張或自己填。") }
     }
 
     @OptIn(ExperimentalGetImage::class)
@@ -190,13 +233,19 @@ class Scanner(
             }
     }
 
-    /** 交出這次的照片，交出後就清掉。沒有就回 null。 */
-    fun takePhoto(): ByteArray? = (picked ?: best).also { picked = null; best = null }
+    /** 存下這次的照片，裁得出包裝就只存包裝。回檔名，沒有照片回 null。 */
+    fun takePhoto(): String? {
+        val shot = (picked ?: best).also { picked = null; best = null } ?: return null
+        val neat = runCatching { trim(BitmapFactory.decodeByteArray(shot.jpeg, 0, shot.jpeg.size), shot.lines) }.getOrNull()
+        return save(neat ?: shot.jpeg, neat != null)
+    }
 
     private fun keepBest(frame: ImageProxy, text: Text) {
         val score = text.text.count { !it.isWhitespace() }
         if (score * 10 <= bestScore * 11) return // 多一成以上的字才換，省電
-        best = jpeg(frame.toBitmap(), frame.imageInfo.rotationDegrees)
+        val turn = frame.imageInfo.rotationDegrees
+        val side = turn % 180 != 0
+        best = Shot(jpeg(frame.toBitmap(), turn), corners(text, if (side) frame.height else frame.width, if (side) frame.width else frame.height))
         bestScore = score
     }
 

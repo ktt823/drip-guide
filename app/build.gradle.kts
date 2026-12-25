@@ -40,4 +40,5 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1") // 模型包在 App 裡，不必連網
+    testImplementation("junit:junit:4.13.2")
 }

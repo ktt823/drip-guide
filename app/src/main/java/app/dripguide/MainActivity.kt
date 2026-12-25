@@ -155,18 +155,20 @@ class MainActivity : ComponentActivity() {
 
     private fun stored(): String = synchronized(file) { file.readFully().decodeToString() }
 
-    private fun newPhoto(bytes: ByteArray) = "p${System.currentTimeMillis()}.jpg".also { File(photos, it).writeBytes(bytes) }
+    /** 檔名 c 開頭是裁好的，p 開頭是原圖 */
+    private fun newPhoto(bytes: ByteArray, neat: Boolean) = "${if (neat) 'c' else 'p'}${System.currentTimeMillis()}.jpg".also { File(photos, it).writeBytes(bytes) }
 
     private fun withCamera(then: (Boolean) -> Unit) = runOnUiThread {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) then(true)
         else { asked = then; askCamera.launch(Manifest.permission.CAMERA) }
     }
 
-    /** 備份是一個 zip：drip-guide.json 加上 photos 資料夾 */
+    /** 備份是一個 zip：drip-guide.json 加上 photos 資料夾。只放紀錄用到的照片，換掉的和裁掉背景前的原圖不放 */
     private fun writeBackup(to: OutputStream) = ZipOutputStream(to.buffered()).use { zip ->
         zip.putNextEntry(ZipEntry("drip-guide.json"))
-        zip.write(stored().toByteArray())
-        for (p in photos.listFiles().orEmpty()) {
+        val text = stored()
+        zip.write(text.toByteArray())
+        for (p in photos.listFiles().orEmpty().filter { "\"${it.name}\"" in text }) {
             zip.putNextEntry(ZipEntry("photos/${p.name}"))
             p.inputStream().use { it.copyTo(zip) }
         }
@@ -282,6 +284,8 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun snap(n: Int, l: Float, t: Float, r: Float, b: Float) = runOnUiThread { scanner.snap(n, RectF(l, t, r, b)) }
         @JavascriptInterface fun snapPick(n: Int) = runOnUiThread { snapNo = n; pickSnap.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
 
+        /** 把以前存的照片裁掉背景，另存一張新的 */
+        @JavascriptInterface fun trim(n: Int, name: String) = runOnUiThread { scanner.trimOld(n) { check(PHOTO.matches(name)); File(photos, name).readBytes() } }
         @JavascriptInterface fun scanStop() = runOnUiThread { scanner.stop() }
         @JavascriptInterface fun torch(on: Boolean) = runOnUiThread { scanner.torch(on) }
         @JavascriptInterface fun zoom(x: Float) = runOnUiThread { scanner.zoom(x) }
@@ -303,15 +307,15 @@ class MainActivity : ComponentActivity() {
         /** 把這次掃描的照片存成檔案，回傳檔名；沒有照片回空字串。 */
         @JavascriptInterface
         fun savePhoto(): String = runCatching {
-            newPhoto(scanner.takePhoto() ?: return "")
+            scanner.takePhoto().orEmpty()
         }.getOrDefault("")
 
-        /** 刪掉沒有紀錄用到、而且放超過一天的照片。 */
+        /** 刪掉沒有紀錄用到、而且放超過一小時的照片。 */
         @JavascriptInterface
         fun keepPhotos(names: String) {
             val used = JSONArray(names).let { a -> List(a.length()) { a.getString(it) } }.toSet()
-            val dayAgo = System.currentTimeMillis() - 86_400_000
-            photos.listFiles()?.filter { it.name !in used && it.lastModified() < dayAgo }?.forEach { it.delete() }
+            val hourAgo = System.currentTimeMillis() - 3_600_000
+            photos.listFiles()?.filter { it.name !in used && it.lastModified() < hourAgo }?.forEach { it.delete() }
         }
 
         @JavascriptInterface fun checkUpdate(ask: Boolean) { findRelease(ask) }

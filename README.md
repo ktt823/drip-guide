@@ -6,6 +6,7 @@
 - 手機功能在 `app/src/main/java/app/dripguide/`：`Scanner.kt` 是鏡頭和讀字，`MainActivity.kt` 是鬧鐘、存檔和備份。
 - 讀字用 ML Kit 中文模型，在手機上執行，不需要 API 金鑰。
 - 掃描時會自動留下讀到最多字的那一格當包裝照片；確認頁和每筆紀錄都可以另外拍包裝正面換掉它。
+- 照片會自動轉正、裁掉背景，只留包裝（`Trim.kt`，在手機上算）。裁不準可以換回原圖，以前的照片在那一杯裡按「裁掉背景」。
 - 喝過的咖啡可以用相簿或列表看，點進去是那一杯的照片、參數和評價。
 - 紀錄和照片存在手機裡，可以匯出、匯入備份（一個 zip）。
 
@@ -19,7 +20,11 @@ node --test tests/*.test.js
 node tests/flow.js
 ```
 
-第二個需要 Playwright，會模擬手機功能跑完整個流程。
+```bash
+./gradlew testReleaseUnitTest
+```
+
+第二個需要 Playwright，會模擬手機功能跑完整個流程。第三個測試裁照片。
 
 ## 打包
 
