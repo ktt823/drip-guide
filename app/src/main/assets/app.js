@@ -21,7 +21,8 @@ const cup=x=>({...bean(x),id:String(x.id||''),at:num(x.at,0,9e15,Date.now()),mod
   rate:pickOf(x.rate,['good','ok','bad']),why:pickOf(x.why,['bitter','weak','sour','none']),note:String(x.note??'').slice(0,500)});
 const recipe=c=>{const W=c.dose*c.ratio,hot=r5(W*.6),ice=r5(W-hot),a=Math.min(r5(c.dose*3),r5(hot/2)),b=r5((a+hot)/2);
   return{hot,ice,water:r5(W),wait:num(Math.round((100-c.temp)*.9)*10,30,180,90),
-    pour:[{at:0,g:a,lv:.13},{at:30,g:b,lv:.3},{at:60,g:hot,lv:.48}]}};
+    kettle:Math.ceil((hot+90)/50)*50,cubes:Math.max(2,Math.round(ice/18)),
+    pour:[{t:30,g:a,lv:.13},{t:30,g:b,lv:.3},{t:40,g:hot,lv:.48}]}};
 const beanKey=c=>(c.shop+'|'+c.name).toLowerCase().replace(/\s+/g,'');
 const title=c=>c.name||(c.shop?c.shop+' 濾掛':'沒寫名字的濾掛');
 // 依評價推算同一包下次的參數
@@ -74,9 +75,9 @@ function plan(){
 /* ---------- 提示音 ---------- */
 let ac;
 const wake=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
-const beep=(n=2)=>{try{for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.22;
+const beep=(n=2)=>{wake();try{for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.22;
   o.frequency.value=880;g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);
-  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)}}catch(e){}try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}};
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)}}catch(e){}try{navigator.vibrate&&navigator.vibrate(Array(n).fill([250,120]).flat())}catch(e){}};
 
 /* ---------- 插圖 ---------- */
 const cube=(x,y,r)=>`<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-17" y="-17" width="34" height="34" rx="7" fill="#f0f5f6" opacity=".93"/><path d="M-10-10H8M-10-10V6" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M-17 9v1a7 7 0 0 0 7 7H10a7 7 0 0 0 7-7V-4L4 9z" fill="#a3bcc3" opacity=".55"/></g>`;
@@ -125,16 +126,25 @@ const TASTE={
 const tastePic=(k,v)=>{const t=TASTE[k];return `<svg viewBox="${v}" aria-hidden="true">${table+glass(t.o)+(t.over||'')}</svg>`};
 
 /* ---------- 步驟 ---------- */
-const END=100,HAND=10;
+// t 是要計時幾秒：按下前看 h、p、go，計時中換成 run，時間到換成 end。沒有 t 的步驟做完才按，畫面會等人
+const LATE=180; // 放涼時間到了又超過這麼久，水就太涼了
 const flow={
- ice:(c,r)=>[
-  {h:'先煮一壺水',p:`至少 ${Math.ceil((r.hot+90)/50)*50}g，煮到大滾。煮的時候就做下一步。`,b:'開始煮了',o:{boil:1}},
-  {h:`秤 ${r.ice}g 冰塊`,p:`放進你要喝的杯子，家用冰塊大約 ${Math.max(2,Math.round(r.ice/18))} 顆。秤好先放旁邊。`,b:'冰塊好了',o:{ice:1,lcd:r.ice+' g'}},
-  {h:'濾掛包掛上另一個杯子',p:'撕開封口，把粉輕輕搖平。連杯子放上磅秤，按歸零。這杯不放冰塊。',b:'已經歸零',o:{bagOn:1,lcd:'0 g'}},
-  {k:'wait',h:'水滾後，開蓋放涼',p:`水一滾就關火，打開蓋子，再按開始。目標約 ${c.temp} 度，有溫度計就以它為準。`,o:{boil:1,open:1}},
-  {k:'pour'},
-  {h:'拿掉濾包',p:'最後幾滴不要等，也不要擠壓，直接丟掉。',b:'拿掉了',o:{level:.48,off:1}},
-  {h:'咖啡倒進冰塊杯',p:'一口氣倒進去，攪拌 10 秒。',b:'攪好了',o:{ice:1,level:.55,tip:1}},
+ ice:(c,r,n=0)=>[
+  {h:'先準備好這些',p:'冰塊不夠就先別開始，超商買得到。',b:'都準備好了',o:{ice:1},
+   kit:[['冰塊',`${r.cubes} 顆，共 ${r.ice}g`],['馬克杯','2 個'],['磅秤、湯匙','各 1 個'],['空碗','放用過的濾包'],['水壺',`裝 ${Math.ceil(r.kettle/300)} 杯水，約 ${r.kettle}g`]]},
+  {h:`秤 ${r.ice}g 冰塊`,p:`空杯放上磅秤，按歸零，再放冰塊，大約 ${r.cubes} 顆。秤好把這杯拿到旁邊。`,b:'冰塊好了',o:{ice:1,lcd:r.ice+' g'}},
+  {h:'濾掛包掛上另一個杯子',p:'拆開外袋，先把粉搖平，再撕開濾包，拉開紙耳朵掛上去。整杯放上磅秤。',b:'掛好了',o:{bagOn:1,lcd:''}},
+  {k:'boil',t:r.kettle*.6,h:'現在煮水',p:`大約 ${r.kettle}g，要超過水壺的最低線。蓋上蓋子，打開開關。`,go:'開始煮水',o:{boil:1},
+   run:{h:'等水大滾',p:'時間到會響，先不要關螢幕。提早滾了就按最下面。',b:'水滾了'},end:{h:'水滾了嗎？',p:'看到大泡泡才算。還沒滾就再等一下。',b:'水滾了'}},
+  {k:'wait',t:r.wait,h:'關火，打開蓋子',p:`放涼到大約 ${c.temp} 度。水要剛滾，放一陣子了就再煮到滾。`,go:'開始放涼',o:{boil:1,open:1},
+   run:{h:'等水降溫',p:'蓋子開著就好。時間到會響，先不要關螢幕。',alt:['skip','不等了，直接倒水']},
+   end:{h:'磅秤按歸零',p:'看到 0，再拿起水壺。',b:'已經歸零',o:{bagOn:1,lcd:'0 g'}},
+   late:{h:'水可能太涼了',p:'放太久了，再煮到滾，重新放涼一次。',main:['reboil','重新煮水'],alt:['next','沒關係，直接倒水']}},
+  (q=>({k:'pour',t:q.t,h:['先倒到','再倒到','最後倒到'][n]+` ${q.g}g`,p:n?`水壺拿好，按下再倒。磅秤到 ${q.g} 就停。`:`水壺拿好，按下再倒。水流細一點，倒在中間，磅秤到 ${q.g} 就停。`,go:`開始倒第 ${n+1} 次`,
+   o:{bagOn:1,level:n?r.pour[n-1].lv:0,lcd:q.g+' g'},run:{h:`倒到 ${q.g}g 就停`,p:n<2?'停了就放下水壺，等它響，再倒下一次。':'停了就放下水壺，等咖啡滴下去。',o:{bagOn:1,stream:1,level:q.lv,lcd:q.g+' g'}}}))(r.pour[n]),
+  {h:'拿掉濾包',p:'還在流就等一下，變成慢慢滴就能拿。不要擠，放進空碗。',b:'拿掉了',o:{level:.48,off:1}},
+  {k:'stir',t:20,h:'咖啡倒進冰塊杯',p:'對著冰塊，全部倒進去。拿好湯匙再按。',go:'開始攪拌',o:{ice:1,level:.55,tip:1},
+   run:{h:'一直攪拌',p:'讓冰塊化開一點，咖啡才會冰。',o:{ice:1,level:.85}},end:{h:'可以喝了',p:'先喝幾口，再告訴我好不好喝。',b:'喝過了',o:{ice:1,level:.85}}},
   {k:'taste',o:{ice:1,level:.85}}],
  cold:(c,r)=>[
   {h:'濾掛包整包放進瓶子',p:'用乾淨、有蓋的瓶子。拆掉外袋就好，裡面的濾包不要撕開，紙耳朵壓平。',b:'放進去了',o:{jar:1,bag:1}},
@@ -147,7 +157,7 @@ const flow={
   {k:'taste',o:{ice:1,level:.85}}]
 };
 let drawn=0; // 每張圖的裁切各用自己的編號，同一頁有好幾杯才不會互相影響
-const OUT=6,LAST=7,CROP='56 76 208 190';
+const OUT=6,LAST={ice:8,cold:7},CROP='56 76 208 190';
 const MODE={ice:'冰手沖',cold:'冷泡'},RATE={good:'好喝',ok:'普通',bad:'不好喝','':'還沒評分'},WHY={bitter:'太苦或太澀',weak:'太淡',sour:'太酸',none:''};
 // 評價和原因連在一起說，例如「普通，太淡」
 const verdict=l=>[RATE[l.rate],WHY[l.why]].filter(Boolean).join('，');
@@ -156,7 +166,7 @@ const keyOf=l=>WHY[l.why]?l.why:l.rate,SIGN={good:'好',ok:'普',bad:'不',bitte
 const mark=(k,c)=>`<span class="k k-${k} ${c}" aria-hidden="true">${skin==='b'?`<b>${SIGN[k]}</b>`:tastePic(k,'84 70 172 190')}</span>`;
 
 /* ---------- 狀態 ---------- */
-let up={},said='',page=0,seg=-1,rung=false,logTop=0,gone=null,eye=null,cam=null,tries=0,calm=0;
+let up={},said='',page=0,shown='',half=null,logTop=0,gone=null,eye=null,cam=null,tries=0,calm=0;
 const btn=(id,t,c='go',x='')=>`<button type="button" id="${id}" class="${c}" ${x}>${t}</button>`;
 // 蓋滿整個半版的透明按鈕，點哪裡都算；要單獨點的東西疊在它上面
 const hit=(id,t,x='')=>`<button type="button" ${id?`id="${id}"`:''} class="whole" aria-label="${t}" ${x}></button>`;
@@ -200,7 +210,7 @@ function one(){
 function home(){
   const b=brewing(),u=list().find(l=>l.status==='done'&&!l.rate&&Date.now()-l.at<48*H);
   const old=[...app.querySelectorAll('.pane')].map(e=>e.scrollTop),was=old.length?old:[0,logTop],n=list().filter(l=>l.status==='done').length;
-  app.innerHTML=`<main class="pages"><div class="pager" id="pager"><nav class="tabs">${btn('tab0','<span>泡咖啡</span>','tab')}${btn('tab1',`<span>喝過的咖啡${n?' '+n:''}</span>`,'tab')}</nav><div class="pane home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="num" aria-hidden="true"><b>10<small>分鐘</small></b></div><div class="txt"><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${hit('goIce2','開始冰手沖')}${u?act('rate',u.id,esc(title(u))+'還沒評分，說說好不好喝'):''}</div></section>
+  app.innerHTML=`<main class="pages"><div class="pager" id="pager"><nav class="tabs">${btn('tab0','<span>泡咖啡</span>','tab')}${btn('tab1',`<span>喝過的咖啡${n?' '+n:''}</span>`,'tab')}</nav><div class="pane home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="num" aria-hidden="true"><b>10<small>分鐘</small></b></div><div class="txt"><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。要有冰塊和磅秤，掃一下包裝，照著做就好。</p>${hit('goIce2','開始冰手沖')}${halfway()?btn('resume','剛才沖到一半，接著沖','link'):u?act('rate',u.id,esc(title(u))+'還沒評分，說說好不好喝'):''}</div></section>
   <section class="night">${pic({jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}<div class="num" aria-hidden="true"><b>8<small>小時</small></b></div><div class="txt"><h2>明早再喝</h2>${b?brewHTML(b):`<p>用冷泡，不要熱沖後冰到隔天，那樣容易變苦澀。</p><label for="drink">幾點要喝<input type="time" id="drink" value="${drinkAt}"></label><div id="plan" class="txt">${planHTML()}</div>`}</div></section></div>
   <section class="pane log" aria-label="喝過的咖啡">${logHTML()}</section></div>
   <div id="up" class="up" role="status">${upHTML()}</div></main>`;
@@ -329,34 +339,26 @@ const noShot=()=>`<div class="shot">${pic(S.mode==='ice'?{ice:1,level:.85}:{jar:
 
 /* ---------- 引導步驟 ---------- */
 const barHTML=L=>`<div class="bar">${btn('back',S.jump?'回首頁':'上一步','link')}<ol aria-label="第 ${S.i+1} 步，共 ${L.length} 步">${L.map((_,i)=>`<li class="${i<=S.i?'on':''}"></li>`).join('')}</ol>${S.jump?'':btn('quit','離開','link')}</div>`;
+const halfway=()=>half&&Date.now()-half.at<20*6e4; // 沖到一半按了離開，20 分鐘內可以接著沖
+const sec=()=>S.t0?Math.floor((Date.now()-S.t0)/1000):0;
+const phase=s=>!s.t||!S.t0?'':sec()<s.t?'run':s.late&&sec()>=s.t+LATE?'late':'end';
+const foot=(id,t,c='')=>`<button type="button" id="${id}" class="foot ${c}"><b class="ans">${t}</b></button>`;
+const alt=(id,t)=>`<button type="button" id="${id}" class="foot alt">${t}</button>`;
+const left01=s=>(100*(1-sec()/s.t)).toFixed(1)+'%';
 function step(){
-  const c=S.c,R=recipe(c),L=flow[S.v](c,R),s=L[S.i];if(s.k==='taste')return taste(L);
-  const P=R.pour,el=S.t0?Math.floor((Date.now()-S.t0)/1000):0;
-  let o=s.o,h=s.h,p=s.p||'',clock='',acts='',extra='';
-  if(s.k==='wait'){
-    const r=Math.max(0,R.wait-el);
-    if(!S.t0)acts=btn('start',`水滾了，放涼 ${nice(R.wait)}`);
-    else if(r){clock=mmss(r);h='等水降溫';p='時間到會響一聲。杯子和濾掛包先放上磅秤，確認是 0。';acts=btn('next','不等了，下一步','sub')}
-    else{h='水可以用了';p='確認磅秤顯示 0，水壺拿在手上。';acts=btn('next','準備倒水')}
-  }else if(s.k==='pour'){
-    if(!S.t0){h='拿好水壺，按下就倒';p='分三次倒，每次倒到畫面上的克數就停。水流細一點，倒在中間。';acts=btn('start','開始倒水');o={bagOn:1,lcd:'0 g'}}
-    else{
-      const n=now(P,el),q=P[n],nx=P[n+1],pouring=el<q.at+HAND;
-      h=pouring?`慢慢倒到 ${q.g}g`:'停，不要倒水';
-      p=nx?`下一次倒到 ${nx.g}g`:'最後一次了，等它滴完';
-      clock=mmss((nx?nx.at:END)-el);
-      o={bagOn:1,stream:pouring,level:q.lv,lcd:q.g+' g'};
-      acts=btn('start','重新計時','sub');
-    }
-  }else if(s.k==='fridge'){const q=plan();
-    p=`放好再按，我會記下時間。${when(q.k==='short'?Date.now()+8*H:q.out)} 拿出來。`;acts=btn('fridge','放進冰箱了');
+  const L=flow[S.v](S.c,recipe(S.c),S.n),s=L[S.i];if(s.k==='taste')return taste(L);
+  shown=phase(s);const v={...s,...(s[shown]||(shown&&s.run))},o=v.o;
+  let h=v.h,p=v.p||'',acts;
+  if(s.k==='fridge'){const q=plan();
+    p=`放好再按，我會記下時間。${when(q.k==='short'?Date.now()+8*H:q.out)} 拿出來。`;acts=foot('fridge','放進冰箱了');
   }else if(s.k==='night'){
     h=`${when(logs[S.id].out)} 拿出來`;
     p=S.rang?'鬧鐘設好了，到時候手機會響。拿出來時打開 App，接著做最後兩步。':'按一下，我幫你在手機的時鐘裡設好鬧鐘。';
-    acts=(S.rang?btn('home','完成，回首頁'):btn('alarm',`設 ${hm(logs[S.id].out)} 的鬧鐘`)+btn('home','不用鬧鐘','sub'))+btn('next','我已經拿出來了','sub');
-  }else acts=btn('next',s.b);
-  app.innerHTML=`<main class="step ${S.v==='ice'?'ice':'night'}" style="--lv:${((S.i+1)/L.length).toFixed(3)}">${barHTML(L)}
-  <div class="main go-step">${pic(o)}<div class="txt">${o.lcd?`<div class="lcd" aria-hidden="true">${o.lcd}</div>`:''}<div class="txt" aria-live="polite"><h2 tabindex="-1">${h}</h2><p>${p}</p></div>${clock?`<div class="clock" id="clock" role="timer">${clock}</div>`:''}${extra}<div class="acts">${acts}</div></div></div></main>`;
+    acts=alt('next','我已經拿出來了')+(S.rang?foot('home','完成，回首頁'):alt('home','不用鬧鐘')+foot('alarm',`設 ${hm(logs[S.id].out)} 的鬧鐘`));
+  }else if(s.t&&!shown)acts=`<button type="button" id="start" class="foot tick"><svg viewBox="0 0 48 56" aria-hidden="true"><path d="M17 4h14M24 5v9M40 13l4 4"/><circle cx="24" cy="33" r="18"/><path d="M24 33V22"/></svg><span><b>${s.go}</b><span>計時 ${nice(s.t)}</span></span></button>`;
+  else acts=(v.alt?alt(...v.alt):'')+(shown==='run'?`<div class="foot run" id="run" style="--p:${left01(s)}"><div class="clock" id="clock" role="timer">${mmss(s.t-sec())}</div></div>`:'')+(v.main?foot(...v.main):v.b&&(shown||!s.t)?foot('next',v.b):'');
+  app.innerHTML=`<main class="step guide ${S.v==='ice'?'ice':'night'}" style="--lv:${((S.i+1)/L.length).toFixed(3)}">${barHTML(L)}
+  <div class="main go-step">${pic(o)}<div class="txt">${o.lcd?`<div class="lcd" aria-hidden="true">${o.lcd}</div>`:''}<div class="txt" aria-live="polite"><h2 tabindex="-1">${h}</h2>${s.kit?`<dl class="kit">${s.kit.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`:''}<p>${p}</p></div></div></div><div class="acts">${acts}</div></main>`;
 }
 /* 評分：跟首頁一樣，一個答案一整塊，點哪裡都算 */
 const CUT='92 88 136 170';
@@ -383,10 +385,9 @@ function taste(L){
   <div class="next"><div aria-live="polite">${next}${l.name?'':'<p>沒填名稱，下次要自己選這筆。</p>'}</div><label for="note">想記下來的話<textarea class="fld" id="note" rows="1" maxlength="500" placeholder="例如：有柑橘味，冰塊再少一點">${esc(l.note)}</textarea></label></div>
   <button type="button" id="home" class="band save"><b class="ans">存好，回首頁</b></button>`);
 }
-const now=(P,el)=>{let n=0;P.forEach((x,i)=>{if(el>=x.at)n=i});return n};
 const VIEW={home,one,pick,scan,snap,edit,ice:step,cold:step};
 function show(focus=true){if(S.v!=='scan'&&S.v!=='snap')stopScan();N&&N.keepOn(S.v!=='home');VIEW[S.v]();keep();if(focus){scrollTo(0,0);const h=app.querySelector('h2[tabindex]');if(h)h.focus({preventScroll:true})}}
-function go(v,i,x={}){S={v,i,mode:v,c:S.c,id:S.id,t0:0,...x};seg=-1;rung=false;show()}
+function go(v,i,x={}){S={v,i,mode:v,c:S.c,id:S.id,t0:0,n:0,...x};calm=Date.now()+400;show()} // 換步驟後停一下才收下一次點按，連點不會跳步
 const goHome=()=>{S={v:'home'};show()};
 const newLog=(mode,x)=>{const id=S.id||'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.id=id;logTop=0;put(cup({...bean(S.c),miss:[],id,at:Date.now(),mode,...x}))};
 
@@ -406,11 +407,15 @@ const press={
   manual:()=>{S={v:'edit',mode:S.mode,c:bean({}),from:'hand',tip:''};show()},repick:()=>{S={v:'pick',mode:S.mode};show()},
   begin:()=>{const bad=[...document.querySelectorAll('#f input[type=number]')].find(e=>!e.value||+e.value<+e.min||+e.value>+e.max);
     if(bad){bad.focus();bad.reportValidity();$('sum').scrollIntoView({block:'nearest'});return}
-    S.c=bean(S.c);S.id='';go(S.mode,0)},
+    S.c=bean(S.c);S.id='';half=null;go(S.mode,0)},
   next:()=>{if(S.v==='cold'&&S.i===OUT&&logs[S.id])put({...logs[S.id],status:'done'});go(S.v,S.i+1,{jump:S.jump})},
-  back:()=>{if(S.v==='snap')return leaveSnap();if(S.v==='pick'||S.v==='home'||S.v==='one')return goHome();if(S.v==='scan'||S.v==='edit'){S={v:'pick',mode:S.mode};return show()}if(S.jump)return goHome();if(S.i)return go(S.v,S.i-1);S={v:'edit',mode:S.v,c:S.c,from:'old',tip:''};show()},
-  home:goHome,quit:goHome,
-  start:()=>{S.t0=Date.now();seg=0;rung=false;step();keep()},
+  back:()=>{if(S.v==='snap')return leaveSnap();if(S.v==='pick'||S.v==='home'||S.v==='one')return goHome();if(S.v==='scan'||S.v==='edit'){S={v:'pick',mode:S.mode};return show()}if(S.jump)return goHome();
+    if(S.t0)return go(S.v,S.i,{n:S.n});if(S.n)return go(S.v,S.i,{n:S.n-1}); // 計時中按上一步，先回到這一步按下前
+    if(S.i)return go(S.v,S.i-1,{n:S.v==='ice'&&flow.ice(S.c,recipe(S.c))[S.i-1].k==='pour'?2:0});S={v:'edit',mode:S.v,c:S.c,from:'old',tip:''};show()},
+  home:goHome,quit:()=>{half=S.v==='ice'&&S.i&&S.i<LAST.ice?{...S,at:Date.now()}:null;goHome()},
+  resume:()=>{if(!halfway())return goHome();const {at,...x}=half;half=null;S=x;calm=Date.now()+400;show()},
+  start:()=>{S.t0=Date.now();calm=S.t0+400;step();keep()},
+  skip:()=>{S.t0=Date.now()-1e3*recipe(S.c).wait;calm=Date.now()+400;step();keep()},reboil:()=>go(S.v,S.i-1),
   fridge:()=>{const p=plan(),n=Date.now();newLog('cold',{status:'brewing',out:p.k==='short'?n+8*H:p.out});go('cold',5)},
   redo:()=>{S.re={rate:'',why:''};show()},
   'as-album':()=>{look='album';keep();home()},'as-list':()=>{look='list';keep();home()},undo:()=>{put(gone);gone=null;home()}
@@ -418,7 +423,7 @@ const press={
 const on={
   open:l=>{S={c:bean(l),id:l.id};go('cold',OUT,{jump:true})},
   toss:l=>{drop(l.id);home()},
-  rate:l=>{S={c:bean(l),id:l.id};go(l.mode,LAST,{jump:true,...(l.rate?{re:{rate:'',why:''}}:{})})},
+  rate:l=>{S={c:bean(l),id:l.id};go(l.mode,LAST[l.mode],{jump:true,...(l.rate?{re:{rate:'',why:''}}:{})})},
   again:l=>{S={mode:l.mode};openEdit({...bean(l),ratio:l.baseRatio},'old')},
   use:l=>openEdit({...bean(l),ratio:l.baseRatio},'old'),
   photo:bigPhoto,
@@ -457,19 +462,15 @@ app.addEventListener('input',e=>{
     $('sum').innerHTML=sumHTML();
   }
 });
-let last=-1,ticks=0;
+let last=-1,ticks=0;wake();
 setInterval(()=>{
   if(S.v==='home'){if(++ticks%150===0){const p=$('plan');if(p&&!p.contains(document.activeElement))p.innerHTML=planHTML()}return}
   if(!S.t0)return;
-  const el=Math.floor((Date.now()-S.t0)/1000);if(el===last)return;last=el;
-  const R=recipe(S.c),P=R.pour,k=flow[S.v](S.c,R)[S.i].k,c=$('clock');
-  if(k==='wait'){const r=R.wait-el;if(r>0){if(c)c.textContent=mmss(r)}else if(!rung){rung=true;beep(3);step()}}
-  if(k==='pour'){
-    if(el>=END){beep(3);newLog('ice',{status:'done'});go(S.v,S.i+1);return}
-    const n=now(P,el),key=n*2+(el>=P[n].at+HAND?1:0);
-    if(key!==seg){if(key>seg)beep(key%2?1:2);seg=key;step()}
-    else if(c)c.textContent=mmss((P[n+1]?P[n+1].at:END)-el);
-  }
+  const s=flow[S.v](S.c,recipe(S.c),S.n)[S.i],f=phase(s);
+  if(s.k==='pour'&&f==='end'){ // 倒完一次就停下來，等人按下一次
+    if(S.n<2){beep(2);go(S.v,S.i,{n:S.n+1})}else{beep(3);newLog('ice',{status:'done'});go(S.v,S.i+1)}
+  }else if(f!==shown){if(shown==='run')beep(3);step()}
+  else if(f==='run'&&sec()!==last){last=sec();$('clock').textContent=mmss(s.t-last);$('run').style.setProperty('--p',left01(s))}
 },200);
 
 /* ---------- 手機送來的事件（Bridge 呼叫） ---------- */
@@ -496,8 +497,8 @@ window.onBack=()=>{const d=document.querySelector('dialog');if(d){d.remove();ret
   if(mode&&Date.now()-m.savedAt<20*6e4){
     if(d.v==='pick'||d.v==='scan')S={v:'pick',mode};
     else if(d.v==='edit'&&d.c)S={v:'edit',mode,c:bean(d.c),from:pickOf(d.from,['photo','old','hand'],'hand'),tip:String(d.tip||''),names:Array.isArray(d.names)?d.names.map(String):[]};
-    else if((d.v==='ice'||d.v==='cold')&&d.c&&Number.isInteger(d.i)&&d.i>=0&&d.i<=LAST&&(!(d.v==='ice'?d.i===LAST:d.i>4)||logs[d.id]))
-      S={v:d.v,mode:d.v,i:d.i,c:bean(d.c),id:logs[d.id]?d.id:'',t0:num(d.t0,0,9e15,0),jump:!!d.jump,rang:!!d.rang,...(d.re?{re:{rate:pickOf(d.re.rate,['good','ok','bad'],''),why:''}}:{})};
+    else if((d.v==='ice'||d.v==='cold')&&d.c&&Number.isInteger(d.i)&&d.i>=0&&d.i<=LAST[d.v]&&(!(d.v==='ice'?d.i===LAST.ice:d.i>4)||logs[d.id]))
+      S={v:d.v,mode:d.v,i:d.i,c:bean(d.c),id:logs[d.id]?d.id:'',t0:num(d.t0,0,9e15,0),n:Math.floor(num(d.n,0,2,0)),jump:!!d.jump,rang:!!d.rang,...(d.re?{re:{rate:pickOf(d.re.rate,['good','ok','bad'],''),why:''}}:{})};
   }
   if(N&&Object.keys(logs).length)N.keepPhotos(JSON.stringify([...Object.values(logs),S.c||{}].map(l=>l.photo).filter(Boolean))); // 清掉沒用到的照片
   wearSkin();show(false);

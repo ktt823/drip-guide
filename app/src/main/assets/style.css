@@ -240,3 +240,23 @@ img{display:block;object-fit:cover;background:#8884}
 .said{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-radius:14px}
 .said>div>b{display:block;word-break:keep-all;font:900 var(--head)/1.2 Head,sans-serif}.said p{overflow-wrap:anywhere}.said .tag{height:52px;margin-block:-4px}
 @media(max-height:740px){.rate .top{padding-bottom:10px}[data-skin=b] .why .band:not(:last-child){flex-direction:row;justify-content:space-between;align-items:flex-end}[data-skin=b] .ask .hint,[data-skin=b] #w-bitter .hint{display:none}.back,.next{padding-block:8px}.next{gap:8px}.rate.done .band.save{min-height:0}}
+
+/* ---------- 引導步驟：圖自己縮放，不用捲；最下面整塊就是按鈕 ---------- */
+.guide{--px:max(16px,4vw);height:100vh;min-height:0;grid-template-rows:auto minmax(0,1fr) auto;padding-bottom:0}
+.guide .go-step,[data-skin=b] .guide .go-step{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:12px;min-height:0;height:auto;margin:0 auto;padding-bottom:16px}
+.guide .go-step>svg{flex:1 1 0;min-height:0;width:auto;max-width:100%;max-height:330px;margin:4px auto 0}
+.guide .txt{gap:10px}.guide p{text-wrap:balance}[data-skin=b] .guide.guide{background:#dccb9c}
+.guide .acts{display:block;margin:0 calc(-1*var(--px))}
+.foot{display:flex;align-items:center;width:100%;min-height:96px;border-radius:0;padding:12px var(--px);text-align:start;background:#3b2e28;color:#f3ece5}
+.foot:last-child{padding-bottom:calc(12px + var(--sb));min-height:calc(96px + var(--sb))}
+.foot.alt,.foot.alt:last-child{min-height:60px;background:#00000014;color:inherit;text-decoration:underline;text-underline-offset:4px}
+.foot.tick,.foot.run{background:#cf9477;color:#2b221e;min-height:calc(144px + var(--sb))}
+.foot.tick{gap:18px}.foot.tick b{display:block;font:900 var(--head)/1.25 Head,sans-serif}.foot.tick span span{font-weight:700}
+.foot.tick svg{width:56px;flex:none;fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round}
+.foot.run{background:linear-gradient(90deg,#cf9477 var(--p),#dfb8a3 0)}.foot.run:not(:last-child){min-height:128px}
+button.foot:active{background-image:linear-gradient(#0000001f,#0000001f)}button.foot:focus-visible{outline-offset:-8px;outline-color:currentColor}
+.night .foot{background:#b98069;color:#2b221e}.night .foot.alt{background:#ffffff1f;color:inherit}
+[data-skin=b] .foot,[data-skin=b] .night .foot{background:#efe6cd;color:#2b221e}[data-skin=b] .foot.alt,[data-skin=b] .night .foot.alt{background:#c9b483}
+[data-skin=b] .foot.tick{background:#fff}[data-skin=b] .foot.run{background:linear-gradient(90deg,#fff var(--p),#efe6cd 0)}
+.kit{margin:0;display:grid;gap:4px}.kit div{display:grid;grid-template-columns:6.2em 1fr;padding:5px 0;border-bottom:2px solid #2b221e22}.kit dt{font-weight:900}.kit dd{margin:0}
+@media(max-height:740px){.guide .txt{gap:6px}.kit{gap:0}.kit div{padding:3px 0}.foot{min-height:76px}.foot:last-child{min-height:calc(76px + var(--sb))}.foot.tick,.foot.run{min-height:calc(116px + var(--sb))}.foot.run:not(:last-child){min-height:108px}.guide .go-step{gap:8px;padding-bottom:10px}}

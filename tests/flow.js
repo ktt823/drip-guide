@@ -3,10 +3,12 @@ const {chromium}=require('playwright'),path=require('path'),ok=(c,m)=>{if(!c){co
 const out=process.argv[2],url='file://'+path.resolve(__dirname,'../app/src/main/assets/index.html');
 const PHOTO='<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280"><path d="M0 0h720v1280H0z" fill="#7d7066"/><path d="M90 200h540v860H90z" fill="#c98a70"/><text x="130" y="340" font-size="70" font-weight="900" fill="#fff">日曬耶加雪菲</text></svg>';
 const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#8d8378"><svg viewBox="0 0 412 915" width="100%" height="100%" preserveAspectRatio="xMidYMin slice"><defs><linearGradient id="q"><stop offset="0" stop-color="#d95f3b"/><stop offset=".55" stop-color="#ef8a5f"/><stop offset="1" stop-color="#c24d2c"/></linearGradient></defs><path d="M0 0h412v915H0z" fill="#7d7066"/><g transform="rotate(-4 206 270)"><rect x="70" y="98" width="280" height="390" rx="6" fill="#0005"/><rect x="62" y="88" width="280" height="390" rx="4" fill="url(#q)"/><path d="M62 112h280M62 454h280" stroke="#0003" stroke-dasharray="4 4" stroke-width="3"/><g fill="#fff" font-family="sans-serif"><text x="88" y="176" font-size="34" font-weight="900">日曬耶加雪菲</text><text x="88" y="208" font-size="17">衣索比亞　淺中焙</text><text x="88" y="330" font-size="19">內容量　10 g</text><text x="88" y="362" font-size="19">粉水比　1 : 15</text><text x="88" y="394" font-size="19">水　溫　90 - 92°C</text></g><path d="M262 88h34l-60 390h-34z" fill="#fff" opacity=".16"/></g></svg></div>`;
+// 像人一樣按：兩次點按之間隔一下，畫面剛換時的連點會被擋掉
+const person=p=>{const c=p.click.bind(p);p.click=async(...a)=>{await p.clock.runFor(450);return c(...a)};return p};
 (async()=>{
  const b=await chromium.launch();
  await Promise.all([['a',412,915],['b',412,915],['a',360,640],['b',360,640]].map(async([skin,W,H])=>{
-  const c=await b.newContext({viewport:{width:W,height:H},deviceScaleFactor:2,timezoneId:'Asia/Taipei',colorScheme:'light',isMobile:true,hasTouch:true}),p=await c.newPage();p.setDefaultTimeout(5000);
+  const c=await b.newContext({viewport:{width:W,height:H},deviceScaleFactor:2,timezoneId:'Asia/Taipei',colorScheme:'light',isMobile:true,hasTouch:true}),p=person(await c.newPage());p.setDefaultTimeout(5000);
   p.on('pageerror',e=>ok(false,'程式錯誤 '+e.message));
   await p.addInitScript(s=>{const L=window.__calls=[];const k='__disk';window.Native={load:()=>localStorage.getItem(k)||JSON.stringify({skin:s}),save:t=>localStorage.setItem(k,t)};
    for(const n of ['scanStart','scanStop','snapStart','snap','snapPick','trim','torch','zoom','focus','pickImage','keepOn','exportLogs','importLogs','keepPhotos','checkUpdate','update','install'])Native[n]=(...a)=>{L.push([n,...a])};Native.savePhoto=()=>'p1.jpg';Native.alarm=(...a)=>{L.push(['alarm',...a]);return true}},skin);
@@ -29,10 +31,10 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   for(let i=0;i<2;i++)await see([L('水溫 90 - 92°C')]);await p.clock.runFor(1000);await p.evaluate(()=>document.getElementById('fake')?.remove());
   ok(await h()==='我讀到這些，對嗎？','四項讀齊會自動進到確認');ok(await p.inputValue('#c-name')==='日曬耶加雪菲'&&await p.inputValue('#c-dose')==='10'&&await p.inputValue('#c-temp')==='91','參數正確帶入');
   ok((await p.evaluate(()=>__calls.map(c=>c[0]))).includes('scanStop'),'離開掃描會關鏡頭');await shot('edit');
-  await p.click('#begin');await shot('s1');await p.click('#next');await shot('s2');await p.click('#next');await p.click('#next');await p.click('#start');await p.clock.runFor(82000);await p.click('#next');await p.click('#start');
-  await p.clock.runFor(33000);ok(await h()==='慢慢倒到 60g','第二次注水');await shot('pour');
-  await p.reload();ok(await h()==='慢慢倒到 60g','中途被關掉能接著做');
-  await p.clock.runFor(70000);ok(await h()==='拿掉濾包','注水結束自動下一步');await p.click('#next');await p.click('#next');await shot('taste');
+  await p.click('#begin');await shot('s1');await p.click('#next');await shot('s2');await p.click('#next');await p.click('#next');await p.click('#start');await p.click('#next');await p.click('#start');await p.clock.runFor(82000);await p.click('#next');await p.click('#start');
+  await p.clock.runFor(31000);ok(await h()==='再倒到 60g'&&await p.locator('#start').count()===1,'倒完第一次會停下來等人');await p.click('#start');await p.clock.runFor(5000);ok(await h()==='倒到 60g 就停','第二次注水');await shot('pour');
+  await p.reload();ok(await h()==='倒到 60g 就停'&&await p.locator('#clock').count()===1,'中途被關掉能接著做');
+  await p.clock.runFor(31000);await p.click('#start');await p.clock.runFor(41000);ok(await h()==='拿掉濾包','三次倒完自動下一步');await p.click('#next');await p.click('#start');await p.clock.runFor(21000);await p.click('#next');await shot('taste');
   await p.click('#r-bad');await p.clock.runFor(500);await p.click('#w-bitter');await p.clock.runFor(500);await p.fill('#note','有柑橘味');await shot('done');await p.evaluate(()=>onBack());
   await p.click('#quit'); // 返回鍵退一步後離開
   await swipe();ok(await p.locator('.album li img').count()===1,'相簿有包裝照片');ok((await p.innerText('.album')).includes('不好喝，太苦或太澀')&&await p.locator('.album .pack .k-bitter').count()===1,'相簿看得到原因');await shot('log');
@@ -56,8 +58,43 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   await p.click('#update');await p.evaluate(()=>fromNative('update',{pct:45}));ok((await p.innerText('#up')).includes('45%')&&(await p.evaluate(()=>__calls.map(c=>c[0]))).includes('update'),'按更新會下載');await p.evaluate(()=>fromNative('update',{st:'fail'}));ok((await p.innerText('#up')).includes('重試'),'下載失敗可以重試');
   await front(p,{skin,shot,h,W,H});
  }));
- await Promise.all(['a','b'].flatMap(skin=>[[360,792,41,16],[360,640,24,16],[412,915,41,16]].map(z=>rating(b,skin,...z))));
+ await Promise.all(['a','b'].flatMap(skin=>[[360,792,41,16],[360,640,24,16],[412,915,41,16]].flatMap(z=>[rating(b,skin,...z),guide(b,skin,...z)])));
  await b.close()})();
+
+// 現在就喝：每個計時都有整塊的開始鈕、連點不跳步、倒水等人、離開後能接著沖
+async function guide(b,skin,W,H,t,bot){
+  const c=await b.newContext({viewport:{width:W,height:H},timezoneId:'Asia/Taipei',colorScheme:'light',isMobile:true,hasTouch:true}),p=person(await c.newPage()),tag=`（${skin} ${W}x${H}）`;p.setDefaultTimeout(5000);p.on('pageerror',e=>ok(false,'程式錯誤 '+e.message));
+  const at=+new Date('2026-12-24T09:00:00+08:00'),logs={i:{id:'i',name:'範例日曬',dose:15,ratio:16,temp:90,mode:'ice',status:'done',rate:'good',at}};
+  await p.addInitScript(([s,l])=>{window.__beep=0;const o=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){window.__beep++;return o.call(this)};
+    window.Native={load:()=>localStorage.getItem('__disk')||JSON.stringify({skin:s,logs:l}),save:t=>localStorage.setItem('__disk',t)};for(const n of ['scanStop','keepOn','keepPhotos','checkUpdate'])Native[n]=()=>{}},[skin,logs]);
+  await p.clock.install({time:new Date(at+9e7)});await p.goto(url);const inset=()=>p.evaluate(([t,b])=>fromNative('insets',{t,b}),[t,bot]);await inset();
+  const h=()=>p.locator('h2').first().innerText(),run=s=>p.clock.runFor(s*1e3),beeps=()=>p.evaluate(()=>__beep),done=()=>p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('__disk')).logs).length);
+  // 不用捲、不小於 20px、字沒被切，最下面整塊都是同一個按鈕或倒數
+  const good=(want,m)=>p.evaluate(w=>{const D=document.documentElement,g=document.querySelector('.go-step'),f=document.querySelector('.acts').lastElementChild,r=f.getBoundingClientRect();
+    if(D.scrollHeight>innerHeight||D.scrollWidth>innerWidth||g.scrollHeight>g.clientHeight+1||r.left||r.width!==innerWidth||Math.abs(r.bottom-innerHeight)>1||r.height<76)return false;
+    for(let y=r.top+2;y<r.bottom-1;y+=12)for(let x=1;x<innerWidth;x+=12)if(!f.contains(document.elementFromPoint(x,y)))return false;
+    if([...document.querySelectorAll('.guide *')].some(e=>!e.closest('svg')&&[...e.childNodes].some(n=>n.nodeType===3&&n.data.trim())&&(![20,32,96].includes(parseFloat(getComputedStyle(e).fontSize))||e.getBoundingClientRect().right>innerWidth)))return false;
+    return w==='run'?f.id==='run':f.id===w&&(w!=='start'||f.innerText.includes('計時'))},want).then(x=>ok(x,m+'，整塊好按、不用捲'+tag));
+  // 在同一個地方連點兩下，只能算一下
+  const twice=async()=>{await run(.5);const y=H-bot-30;await p.mouse.click(W/2,y);await run(.15);await p.mouse.click(W/2,y);await run(.5)};
+  await p.click('#goIce2');await p.click('[data-a=use]');await p.click('#begin');await run(.5);
+  const list=await p.innerText('.kit');ok(['冰塊','馬克杯','磅秤','湯匙','空碗','水壺'].every(x=>list.includes(x)),'開始前先列出要準備的東西'+tag);await good('next','準備清單');
+  await twice();ok((await h()).endsWith('冰塊'),'連點不會跳過冰塊'+tag);await good('next','秤冰塊');await twice();ok(await h()==='濾掛包掛上另一個杯子','連點不會跳過掛濾包'+tag);await good('next','掛濾包');
+  await twice();ok(await h()==='現在煮水','東西都好了才煮水'+tag);await good('start','煮水');await twice();ok(await h()==='等水大滾','連點不會跳過煮水'+tag);await run(200);ok(await h()==='水滾了嗎？'&&await beeps()===3,'煮水時間到會響，但等人確認'+tag);await good('next','水滾了嗎');
+  await twice();ok(await h()==='關火，打開蓋子','水滾了才放涼'+tag);await good('start','放涼');await twice();ok(await h()==='等水降溫','連點不會跳過放涼'+tag);await good('run','放涼倒數');
+  // 放涼到一半離開，首頁可以接著沖，時間照算
+  await run(20);await p.click('#quit');ok((await p.innerText('.home .ice')).includes('接著沖')&&await p.evaluate(()=>document.querySelector('#goCold').getBoundingClientRect().bottom<=document.getElementById('pager').getBoundingClientRect().bottom+1),'離開後首頁可以接著沖'+tag);await run(10);await p.click('#resume');const k=await p.innerText('#clock');ok(await h()==='等水降溫'&&k<='1:00'&&k>='0:50','接著沖，倒數沒有重來'+tag);
+  await p.click('#skip');ok(await h()==='磅秤按歸零','不等了也會提醒歸零'+tag);await good('next','歸零');await run(400);ok(await h()==='水可能太涼了','放太久會提醒重煮'+tag);await good('reboil','太涼');await p.click('#reboil');ok(await h()==='現在煮水','可以重新煮水'+tag);
+  await p.click('#start');await p.click('#next');await p.click('#start');await run(100);await p.click('#next');await run(.5);
+  const g=[45,95,145];for(const[i,x]of g.entries()){ok((await h()).endsWith(`倒到 ${x}g`),`第 ${i+1} 次倒之前先講克數`+tag);await good('start',`第 ${i+1} 次倒水`);
+    if(i===1){await run(600);ok(await h()===`再倒到 ${x}g`,'晚了也會等人按'+tag)}
+    await twice();ok(await h()===`倒到 ${x}g 就停`,'按了才開始倒'+tag);await good('run',`第 ${i+1} 次倒數`);
+    if(i===1){await p.click('#back');ok(await h()===`再倒到 ${x}g`,'計時中按上一步，回到同一次'+tag);await p.click('#start');await p.reload();await inset();const n=await beeps();await run(31);ok(await beeps()>n,'關掉再打開，時間到還是會響'+tag)}
+    else if(i===2){ok(await done()===1,'還沒倒完不會存紀錄'+tag);await run(41)}else await run(31);await run(.5)}
+  ok(await h()==='拿掉濾包'&&await done()===2,'三次倒完才存紀錄'+tag);await good('next','拿掉濾包');await p.click('#back');ok((await h()).startsWith('最後倒到'),'從拿掉濾包退回第三次'+tag);await p.click('#start');await run(41);ok(await done()===2,'重倒不會多一筆紀錄'+tag);
+  await twice();ok(await h()==='咖啡倒進冰塊杯','連點不會跳過攪拌'+tag);await good('start','攪拌');await twice();ok(await h()==='一直攪拌','攪拌有計時'+tag);await run(21);ok(await h()==='可以喝了','攪好了'+tag);await good('next','可以喝了');
+  await twice();ok(await h()==='好喝嗎？'&&!(await p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('__disk')).logs).find(l=>l.id!=='i').rate)),'連點不會誤評分'+tag);await c.close();
+}
 
 // 評分：每個答案一整塊都點得到、不用捲，說了什麼和下次改什麼都看得到
 async function rating(b,skin,W,H,t,bot){

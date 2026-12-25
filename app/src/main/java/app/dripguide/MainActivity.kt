@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
             settings.textZoom = 100
+            settings.mediaPlaybackRequiresUserGesture = false // 計時到一半被系統關掉再打開，時間到還是要響
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = assets.shouldInterceptRequest(r.url)
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true // 只看 App 自己的頁面
