@@ -1,5 +1,8 @@
 package app.dripguide
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.util.Size
 import android.view.View
@@ -17,13 +20,16 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.exifinterface.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /** 連續讀鏡頭畫面裡的字。預設放大 2 倍，讓手機離遠一點，避開太近對不到焦的問題。 */
 class Scanner(private val host: ComponentActivity, private val view: PreviewView, private val send: (String, String) -> Unit) {
@@ -33,9 +39,17 @@ class Scanner(private val host: ComponentActivity, private val view: PreviewView
     private var camera: Camera? = null
     @Volatile private var on = false
 
+    // 這次掃描要留下的包裝照片：picked 是自己選的，best 是鏡頭裡讀到最多字的那一格
+    @Volatile private var picked: ByteArray? = null
+    @Volatile private var best: ByteArray? = null
+    private var bestScore = 0
+
     fun start() {
         if (on) return
         on = true
+        picked = null
+        best = null
+        bestScore = 0
         view.visibility = View.VISIBLE
         val soon = ProcessCameraProvider.getInstance(host)
         soon.addListener({
@@ -85,6 +99,7 @@ class Scanner(private val host: ComponentActivity, private val view: PreviewView
     /** 從相簿選的照片 */
     fun readImage(uri: Uri) {
         val image = runCatching { InputImage.fromFilePath(host, uri) }.getOrElse { return fail("這張照片打不開，換一張試試。") }
+        picked = runCatching { shrink(uri) }.getOrNull()
         reader.process(image).addOnSuccessListener { send("image", json(it)) }.addOnFailureListener { fail("這張照片讀不到字，換一張或自己填。") }
     }
 
@@ -93,9 +108,45 @@ class Scanner(private val host: ComponentActivity, private val view: PreviewView
         val raw = frame.image
         if (raw == null || !on) return frame.close()
         reader.process(InputImage.fromMediaImage(raw, frame.imageInfo.rotationDegrees))
-            .addOnSuccessListener { if (on && it.textBlocks.isNotEmpty()) send("lines", json(it)) }
-            .addOnCompleteListener { frame.close() }
+            .addOnCompleteListener({ job -> try { worker.execute(job) } catch (e: RejectedExecutionException) { frame.close() } }) { task ->
+                try {
+                    val text = if (task.isSuccessful) task.result else null
+                    if (on && text != null && text.textBlocks.isNotEmpty()) {
+                        runCatching { keepBest(frame, text) } // 照片沒留成不影響讀字
+                        send("lines", json(text))
+                    }
+                } finally { frame.close() }
+            }
     }
+
+    /** 交出這次的照片，交出後就清掉。沒有就回 null。 */
+    fun takePhoto(): ByteArray? = (picked ?: best).also { picked = null; best = null }
+
+    private fun keepBest(frame: ImageProxy, text: Text) {
+        val score = text.text.count { !it.isWhitespace() }
+        if (score * 10 <= bestScore * 11) return // 多一成以上的字才換，省電
+        best = jpeg(frame.toBitmap(), frame.imageInfo.rotationDegrees)
+        bestScore = score
+    }
+
+    private fun shrink(uri: Uri): ByteArray {
+        fun open() = host.contentResolver.openInputStream(uri)!!
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open().use { BitmapFactory.decodeStream(it, null, size) }
+        val o = BitmapFactory.Options().apply { inSampleSize = maxOf(1, Integer.highestOneBit(maxOf(size.outWidth, size.outHeight) / LONG_SIDE)) }
+        val turn = open().use { ExifInterface(it).rotationDegrees }
+        return jpeg(open().use { BitmapFactory.decodeStream(it, null, o) }!!, turn)
+    }
+
+    private fun jpeg(b: Bitmap, turn: Int): ByteArray {
+        val k = minOf(1f, LONG_SIDE.toFloat() / maxOf(b.width, b.height))
+        val m = Matrix().apply { postScale(k, k); postRotate(turn.toFloat()) }
+        val out = ByteArrayOutputStream()
+        Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true).compress(Bitmap.CompressFormat.JPEG, 82, out)
+        return out.toByteArray()
+    }
+
+    private companion object { const val LONG_SIDE = 1280 }
 
     private fun json(text: Text) = JSONArray().apply {
         for (b in text.textBlocks) for (l in b.lines) put(JSONObject().put("t", l.text).put("h", l.boundingBox?.height() ?: 0))

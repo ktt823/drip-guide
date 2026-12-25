@@ -33,16 +33,23 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.LocalDate
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
 
 /** 介面全部在 assets 的網頁裡；這裡只負責手機功能：鏡頭、讀字、鬧鐘、存檔。 */
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var scanner: Scanner
     private val file by lazy { AtomicFile(File(filesDir, "drip-guide.json")) }
-    private var pendingExport = ""
+    private val photos by lazy { File(filesDir, "photos").apply { mkdirs() } }
     private var pageReady = false
     private var insets = "{\"t\":0,\"b\":0}"
 
@@ -50,13 +57,15 @@ class MainActivity : ComponentActivity() {
         if (ok) scanner.start() else send("scanError", JSONObject.quote("沒有相機權限，沒辦法掃描。請到手機設定裡允許，或自己填。"))
     }
     private val pick = registerForActivityResult(PickVisualMedia()) { uri -> if (uri != null) scanner.readImage(uri) }
-    private val saveTo = registerForActivityResult(CreateDocument("application/json")) { uri ->
-        if (uri != null) say(runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(pendingExport.toByteArray()) } }
-            .fold({ "備份存好了。" }, { "備份沒有存成功，請換個位置再試。" }))
+    private val saveTo = registerForActivityResult(CreateDocument("application/zip")) { uri ->
+        if (uri != null) thread {
+            say(runCatching { writeBackup(contentResolver.openOutputStream(uri, "wt")!!) }.fold({ "備份存好了，照片也在裡面。" }, { "備份沒有存成功，請換個位置再試。" }))
+        }
     }
     private val openFrom = registerForActivityResult(OpenDocument()) { uri ->
-        if (uri != null) runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }
-            .fold({ send("import", JSONObject.quote(it)) }, { say("這個檔案打不開。") })
+        if (uri != null) thread {
+            runCatching { readBackup(contentResolver.openInputStream(uri)!!) }.fold({ send("import", JSONObject.quote(it)) }, { say("這個檔案打不開。") })
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -64,7 +73,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val preview = PreviewView(this).apply { visibility = View.GONE }
-        val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/photos/", WebViewAssetLoader.InternalStoragePathHandler(this, photos)).build()
         web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
@@ -113,7 +123,10 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private companion object { var lastGone = -10_000L }
+    private companion object {
+        var lastGone = -10_000L
+        val PHOTO = Regex("[\\w-]+\\.jpg")
+    }
 
     /** json 必須已經是合法的 JSON 文字 */
     private fun send(type: String, json: String) = runOnUiThread {
@@ -122,10 +135,39 @@ class MainActivity : ComponentActivity() {
 
     private fun say(text: String) = send("said", JSONObject.quote(text))
 
+    private fun stored(): String = synchronized(file) { file.readFully().decodeToString() }
+
+    /** 備份是一個 zip：drip-guide.json 加上 photos 資料夾 */
+    private fun writeBackup(to: OutputStream) = ZipOutputStream(to.buffered()).use { zip ->
+        zip.putNextEntry(ZipEntry("drip-guide.json"))
+        zip.write(stored().toByteArray())
+        for (p in photos.listFiles().orEmpty()) {
+            zip.putNextEntry(ZipEntry("photos/${p.name}"))
+            p.inputStream().use { it.copyTo(zip) }
+        }
+    }
+
+    /** 讀回備份，照片先放好，回傳紀錄。1.0 版的備份只有 JSON，也收。 */
+    private fun readBackup(from: InputStream): String = from.buffered().use { src ->
+        src.mark(2)
+        val zipped = src.read() == 'P'.code && src.read() == 'K'.code
+        src.reset()
+        if (!zipped) return@use src.readBytes().decodeToString()
+        var json = ""
+        val zip = ZipInputStream(src)
+        while (true) {
+            val e = zip.nextEntry ?: break
+            val name = e.name.removePrefix("photos/")
+            if (e.name == "drip-guide.json") json = zip.readBytes().decodeToString()
+            else if (PHOTO.matches(name) && !File(photos, name).exists()) File(photos, name).outputStream().use { zip.copyTo(it) }
+        }
+        json
+    }
+
     /** 網頁呼叫的手機功能。這些方法跑在背景執行緒，碰畫面的要切回主執行緒。 */
     inner class Bridge {
         @JavascriptInterface
-        fun load(): String = synchronized(file) { runCatching { file.readFully().decodeToString() }.getOrDefault("{}") }
+        fun load(): String = runCatching { stored() }.getOrDefault("{}")
 
         @JavascriptInterface
         fun save(text: String) = synchronized(file) {
@@ -157,10 +199,25 @@ class MainActivity : ComponentActivity() {
             true
         } catch (e: ActivityNotFoundException) { false } catch (e: SecurityException) { false }
 
+        /** 把這次掃描的照片存成檔案，回傳檔名；沒有照片回空字串。 */
         @JavascriptInterface
-        fun exportLogs(json: String) = runOnUiThread { pendingExport = json; saveTo.launch("濾掛紀錄-${LocalDate.now()}.json") }
+        fun savePhoto(): String = runCatching {
+            val bytes = scanner.takePhoto() ?: return ""
+            "p${System.currentTimeMillis()}.jpg".also { File(photos, it).writeBytes(bytes) }
+        }.getOrDefault("")
+
+        /** 刪掉沒有紀錄用到、而且放超過一天的照片。 */
+        @JavascriptInterface
+        fun keepPhotos(names: String) {
+            val used = JSONArray(names).let { a -> List(a.length()) { a.getString(it) } }.toSet()
+            val dayAgo = System.currentTimeMillis() - 86_400_000
+            photos.listFiles()?.filter { it.name !in used && it.lastModified() < dayAgo }?.forEach { it.delete() }
+        }
 
         @JavascriptInterface
-        fun importLogs() = runOnUiThread { openFrom.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }
+        fun exportLogs() = runOnUiThread { saveTo.launch("濾掛紀錄-${LocalDate.now()}.zip") }
+
+        @JavascriptInterface
+        fun importLogs() = runOnUiThread { openFrom.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "text/*", "application/octet-stream")) }
     }
 }

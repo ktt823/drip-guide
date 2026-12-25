@@ -15,7 +15,7 @@ const tempOf=r=>ROAST[r]||90;
 const bean=x=>{x=x||{};const roast=pickOf(x.roast,Object.keys(ROAST));return{
   name:String(x.name??'').slice(0,80),shop:String(x.shop??'').slice(0,60),roast,
   dose:num(x.dose,5,30,10),ratio:num(x.ratio,10,20,15),temp:num(x.temp,80,96,tempOf(roast)),
-  baseRatio:num(x.baseRatio??x.ratio,10,20,15),miss:Array.isArray(x.miss)?x.miss.filter(k=>['name','roast','dose','ratio','temp'].includes(k)):[]}};
+  baseRatio:num(x.baseRatio??x.ratio,10,20,15),photo:/^[\w-]+\.jpg$/.test(x.photo)?x.photo:'',miss:Array.isArray(x.miss)?x.miss.filter(k=>['name','roast','dose','ratio','temp'].includes(k)):[]}};
 const cup=x=>({...bean(x),id:String(x.id||''),at:num(x.at,0,9e15,Date.now()),mode:pickOf(x.mode,['ice','cold'],'ice'),
   status:pickOf(x.status,['brewing','done'],'done'),out:num(x.out,0,9e15,0),
   rate:pickOf(x.rate,['good','ok','bad']),why:pickOf(x.why,['bitter','weak','sour','none']),note:String(x.note??'').slice(0,500)});
@@ -50,6 +50,7 @@ const list=()=>Object.values(logs).sort((a,b)=>b.at-a.at);
 const brewing=()=>list().find(l=>l.status==='brewing');
 const put=l=>{logs[l.id]=l;keep()};
 const drop=id=>{delete logs[id];keep()};
+const img=(l,c='thumb')=>l.photo?`<img class="${c}" src="/photos/${l.photo}" alt="${esc(title(l))}的包裝">`:'';
 const wearSkin=()=>{document.documentElement.dataset.skin=skin};
 
 /* ---------- 時間 ---------- */
@@ -136,7 +137,7 @@ const OUT=6,LAST=7,CROP='56 76 208 190';
 const MODE={ice:'冰手沖',cold:'冷泡'},RATE={good:'好喝',ok:'普通',bad:'不好喝','':'還沒評分'},WHY={bitter:'太苦或太澀',weak:'太淡',sour:'太酸',none:''};
 
 /* ---------- 狀態 ---------- */
-let said='',seg=-1,rung=false,all=false,gone=null,eye=null;
+let said='',page=0,seg=-1,rung=false,all=false,gone=null,eye=null;
 const btn=(id,t,c='go',x='')=>`<button type="button" id="${id}" class="${c}" ${x}>${t}</button>`;
 const act=(a,id,t,c='link')=>`<button type="button" data-a="${a}" data-id="${id}" class="${c}">${t}</button>`;
 const nice=s=>s%60?(s>60?Math.floor(s/60)+' 分 ':'')+s%60+' 秒':s/60+' 分鐘';
@@ -156,19 +157,29 @@ function brewHTML(b){
 }
 function logHTML(){
   const a=list().filter(l=>l.status==='done'),n=all?a.length:6;
-  return `<h2>喝過的咖啡</h2><p style="margin-top:8px">紀錄存在這支手機裡。換手機前先匯出備份。</p>`+
-   (gone?`<p class="note" style="margin-top:14px">已刪除「${esc(title(gone))}」 ${btn('undo','復原','link')}</p>`:'')+
-   (a.length?`<ul>${a.slice(0,n).map(l=>`<li><h3>${esc(title(l))}</h3><span class="r ${l.rate}">${RATE[l.rate]}</span>
+  return `<h2>喝過的咖啡</h2>`+
+   (gone?`<p class="note undo">已刪除「${esc(title(gone))}」 ${btn('undo','復原','link')}</p>`:'')+
+   (a.length?`<ul>${a.slice(0,n).map(l=>`<li class="${l.photo?'pic':''}">${l.photo?act('photo',l.id,img(l),'peek'):''}<h3>${esc(title(l))}</h3><span class="r ${l.rate}">${RATE[l.rate]}</span>
     <p>${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}<br>${params(l)}${l.why&&WHY[l.why]?`<br>${WHY[l.why]}`:''}${l.note?`<br>${esc(l.note)}`:''}</p>
     <div class="do">${act('again',l.id,'再泡這包')}${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('del',l.id,'刪除')}</div></li>`).join('')}</ul>${a.length>n?btn('all',`看全部 ${a.length} 杯`,'sub'):''}`
-   :`<p style="margin-top:14px">還沒有紀錄。泡完第一杯，咖啡名稱、參數和你的評價就會出現在這裡。</p>`)+`<div class="do tools">${btn('skin','換外觀','link')}${btn('export','匯出備份','link')}${btn('import','匯入備份','link')}</div>${said?`<p class="note" role="status">${esc(said)}</p>`:''}`;
+   :`<p style="margin-top:14px">還沒有紀錄。泡完第一杯，包裝照片、參數和你的評價就會出現在這裡。</p>`)+`<p class="tools">紀錄和照片都存在這支手機裡，換手機前先匯出備份。</p><div class="do tools">${btn('skin','換外觀','link')}${btn('export','匯出備份','link')}${btn('import','匯入備份','link')}</div>${said?`<p class="note" role="status">${esc(said)}</p>`:''}`;
 }
 function home(){
   const b=brewing(),u=list().find(l=>l.status==='done'&&!l.rate&&Date.now()-l.at<48*H);
-  app.innerHTML=`<main class="home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="txt"><div class="num" aria-hidden="true">10<small>分鐘</small></div><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${btn('goIce2','開始冰手沖')}${u?`<p>${esc(title(u))}還沒評分。</p>${act('rate',u.id,'說說好不好喝','sub')}`:''}</div></section>
-  <section class="night">${pic({jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}<div class="txt"><div class="num" aria-hidden="true">8<small>小時</small></div><h2>明早再喝</h2>${b?brewHTML(b):`<p>用冷泡，不要熱沖後冰到隔天，那樣容易變苦澀。</p><label for="drink">幾點要喝<input type="time" id="drink" value="${drinkAt}"></label><div id="plan" class="txt">${planHTML()}</div>`}</div></section>
-  <section class="log">${logHTML()}</section></main>`;
+  const was=[...app.querySelectorAll('.pane')].map(e=>e.scrollTop),n=list().filter(l=>l.status==='done').length;
+  app.innerHTML=`<main class="pages"><div class="pager" id="pager"><div class="pane home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="txt"><div class="num" aria-hidden="true">10<small>分鐘</small></div><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${btn('goIce2','開始冰手沖')}${u?`<p>${esc(title(u))}還沒評分。</p>${act('rate',u.id,'說說好不好喝','sub')}`:''}</div></section>
+  <section class="night">${pic({jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}<div class="txt"><div class="num" aria-hidden="true">8<small>小時</small></div><h2>明早再喝</h2>${b?brewHTML(b):`<p>用冷泡，不要熱沖後冰到隔天，那樣容易變苦澀。</p><label for="drink">幾點要喝<input type="time" id="drink" value="${drinkAt}"></label><div id="plan" class="txt">${planHTML()}</div>`}</div></section></div>
+  <section class="pane log">${logHTML()}</section></div>
+  <nav class="tabs">${btn('tab0','泡咖啡','tab')}${btn('tab1',`喝過的咖啡${n?' '+n:''}`,'tab')}</nav></main>`;
+  // 重畫後留在原來那一頁、原來的捲動位置
+  const g=$('pager');g.scrollLeft=page*g.clientWidth;[...g.children].forEach((e,i)=>{e.scrollTop=was[i]||0});
+  g.addEventListener('scroll',()=>{const i=Math.round(g.scrollLeft/g.clientWidth);if(i!==page){page=i;markTab()}},{passive:true});
+  markTab();
 }
+/* 左右滑：第一頁泡咖啡，第二頁喝過的咖啡 */
+const markTab=()=>[0,1].forEach(i=>$('tab'+i).setAttribute('aria-current',i===page));
+const slide=i=>{const g=$('pager');g.scrollTo({left:i*g.clientWidth,behavior:'smooth'})};
+function bigPhoto(l){const d=document.createElement('dialog');d.className='big';d.innerHTML=img(l,'')+btn('shut','關閉','sub');d.onclick=d.onclose=()=>d.remove();document.body.append(d);d.showModal()}
 
 /* ---------- 選咖啡、讀包裝、確認參數 ---------- */
 const shell=(inner,left,cls='form')=>{app.innerHTML=`<main class="step ${S.mode==='ice'?'ice':'night'}"><div class="bar">${btn('quit','回首頁','link')}</div><div class="main ${cls}">${left}<div class="txt">${inner}</div></div></main>`};
@@ -176,7 +187,7 @@ function pick(){
   const seen={},old=list().filter(l=>l.name&&!seen[beanKey(l)]&&(seen[beanKey(l)]=1)).slice(0,4);
   shell(`<h2 tabindex="-1">這次泡哪一包？</h2>${S.err?`<p class="note" role="alert">${esc(S.err)}</p>`:'<p>掃包裝上有寫克數和沖煮建議的那一面。</p>'}
    ${btn('scan','掃描包裝')}${btn('manual','沒有包裝，自己填','sub')}
-   ${old.length?`<div class="old"><p>或選喝過的</p>${old.map(l=>act('use',l.id,`${esc(title(l))}<br><small>${esc([l.shop,l.roast,'上次'+(l.rate?RATE[l.rate]:'沒評分')].filter(Boolean).join('，'))}</small>`,'x')).join('')}</div>`:''}`,pic(S.mode==='ice'?{bagOn:1}:{jar:1,bag:1},CROP));
+   ${old.length?`<div class="old"><p>或選喝過的</p>${old.map(l=>act('use',l.id,`${img(l)}<span>${esc(title(l))}<br><small>${esc([l.shop,l.roast,'上次'+(l.rate?RATE[l.rate]:'沒評分')].filter(Boolean).join('，'))}</small></span>`,'x')).join('')}</div>`:''}`,pic(S.mode==='ice'?{bagOn:1}:{jar:1,bag:1},CROP));
 }
 /* 掃描：鏡頭畫面在網頁底下，手機每秒送來幾次讀到的字 */
 const FIND={dose:['克數',v=>v+' g'],ratio:['粉水比',v=>'1:'+v],temp:['水溫',v=>v+' 度'],roast:['焙度',v=>v]};
@@ -200,7 +211,7 @@ function finishScan(){
   if(!eye)return;const t=eye.t,g=t.get(),names=t.names(),flat=Scan.norm(t.text()).replace(/\s+/g,'').toLowerCase();stopScan();
   const old=list().find(l=>l.name.length>1&&flat.includes(Scan.norm(l.name).replace(/\s+/g,'').toLowerCase()));
   const lost=['dose','ratio','temp','roast'].filter(k=>g[k]==null);if(!old&&!names.length&&lost.length===4){S={v:'pick',mode:S.mode,err:'沒有讀到字。換個亮一點的地方再掃一次，或自己填。'};return show()}
-  openEdit(bean({name:old?old.name:names[0]||'',shop:old?old.shop:'',roast:g.roast||'',dose:g.dose??10,ratio:g.ratio??15,temp:g.temp??tempOf(g.roast),miss:lost}),'photo',old?[]:names);
+  openEdit(bean({name:old?old.name:names[0]||'',shop:old?old.shop:'',roast:g.roast||'',dose:g.dose??10,ratio:g.ratio??15,temp:g.temp??tempOf(g.roast),miss:lost,photo:(N&&N.savePhoto())||(old?old.photo:'')}),'photo',old?[]:names);
 }
 // 帶入同一包、同一種做法的上次評價
 function openEdit(c,from,names=[]){
@@ -224,7 +235,7 @@ function edit(){
   <label for="c-roast">焙度<select class="fld" id="c-roast" data-k="roast"><option value="">不知道</option>${Object.keys(ROAST).map(r=>`<option ${r===c.roast?'selected':''}>${r}</option>`).join('')}</select>${c.miss.includes('roast')?'<small id="m-roast">沒讀到</small>':''}</label>
   ${S.mode==='ice'?f('temp','水溫（度）',80,96,1):''}</div></form>
   <dl class="sum" id="sum" aria-live="polite">${sumHTML()}</dl>${btn('begin','參數對，開始做')}${btn('repick','換一包','sub')}`,
-  pic(S.mode==='ice'?{ice:1,level:.85}:{jar:1,bag:1,level:.9,lid:1,dark:1},CROP));
+  c.photo?`<figure class="shot">${img(c,'')}<figcaption>這張會跟著紀錄存起來。${btn('nophoto','不要存','link')}</figcaption></figure>`:pic(S.mode==='ice'?{ice:1,level:.85}:{jar:1,bag:1,level:.9,lid:1,dark:1},CROP));
 }
 
 /* ---------- 引導步驟 ---------- */
@@ -286,8 +297,9 @@ const press={
   scan:()=>{S={v:'scan',mode:S.mode};show()},done:finishScan,gallery:()=>N&&N.pickImage(),
   torch:()=>{eye.torch=!eye.torch;N&&N.torch(eye.torch);$('torch').setAttribute('aria-pressed',eye.torch)},
   zoom:()=>{eye.zoom=eye.zoom>=3?1:eye.zoom+1;N&&N.zoom(eye.zoom);$('zoom').textContent=`放大 ${eye.zoom} 倍`},
+  tab0:()=>slide(0),tab1:()=>slide(1),nophoto:()=>{S.c={...S.c,photo:''};show(false)},
   skin:()=>{skin=skin==='a'?'b':'a';wearSkin();keep();home()},
-  export:()=>N&&N.exportLogs(pack()),import:()=>N&&N.importLogs(),
+  export:()=>{keep();N&&N.exportLogs()},import:()=>N&&N.importLogs(),
   alarm:()=>{const d=new Date(logs[S.id].out);if(!N||N.alarm(d.getHours(),d.getMinutes(),'冷泡咖啡好了，拿掉濾包')){S.rang=true;show()}else{const p=app.querySelector('.go-step p');p.textContent='這支手機沒辦法代設，請自己到時鐘設一個。'}},
   manual:()=>{S={v:'edit',mode:S.mode,c:bean({}),from:'hand',tip:''};show()},repick:()=>{S={v:'pick',mode:S.mode};show()},
   begin:()=>{const bad=[...document.querySelectorAll('#f input[type=number]')].find(e=>!e.value||+e.value<+e.min||+e.value>+e.max);
@@ -307,6 +319,7 @@ const on={
   rate:l=>{if(l.rate)put({...l,rate:'',why:''});S={c:bean(l),id:l.id};go(l.mode,LAST,{jump:true})},
   again:l=>{S={mode:l.mode};openEdit({...bean(l),ratio:l.baseRatio},'old')},
   use:l=>openEdit({...bean(l),ratio:l.baseRatio},'old'),
+  photo:bigPhoto,
   del:l=>{gone=l;drop(l.id);home()}
 };
 app.addEventListener('click',e=>{
@@ -319,6 +332,7 @@ app.addEventListener('click',e=>{
   else if(b.id.startsWith('w-')){put({...l,why:b.id.slice(2)});show()}
   else if(press[b.id])press[b.id]();
 });
+app.addEventListener('error',e=>{const t=e.target;if(t.tagName==='IMG')(t.closest('.peek,.shot')||t).remove()},true); // 照片檔不在了
 app.addEventListener('submit',e=>{e.preventDefault();press.begin()});
 let noteT;
 app.addEventListener('input',e=>{
@@ -358,7 +372,7 @@ window.fromNative=(type,x)=>{
   else if(type==='import'){try{const n=Object.keys(logs).length;restore(x);wearSkin();keep();said=`匯入完成，多了 ${Object.keys(logs).length-n} 筆紀錄。`}catch(e){said='這個檔案不是咖啡紀錄的備份。'}if(S.v==='home')home()}
 };
 // 返回鍵：回 false 代表已經在首頁，讓系統關閉 App
-window.onBack=()=>{if(S.v==='home')return false;press.back();return true};
+window.onBack=()=>{const d=document.querySelector('dialog');if(d){d.remove();return true}if(S.v==='home'){if(!page)return false;slide(0);return true}press.back();return true};
 
 /* ---------- 啟動：20 分鐘內被系統關掉就接著做 ---------- */
 {
@@ -370,6 +384,7 @@ window.onBack=()=>{if(S.v==='home')return false;press.back();return true};
     else if((d.v==='ice'||d.v==='cold')&&d.c&&Number.isInteger(d.i)&&d.i>=0&&d.i<=LAST&&(!(d.v==='ice'?d.i===LAST:d.i>4)||logs[d.id]))
       S={v:d.v,mode:d.v,i:d.i,c:bean(d.c),id:logs[d.id]?d.id:'',t0:num(d.t0,0,9e15,0),jump:!!d.jump,rang:!!d.rang};
   }
+  if(N&&Object.keys(logs).length)N.keepPhotos(JSON.stringify([...Object.values(logs),S.c||{}].map(l=>l.photo).filter(Boolean))); // 清掉沒用到的照片
   wearSkin();show(false);
 }
 

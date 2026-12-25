@@ -5,7 +5,8 @@
 - 介面在 `app/src/main/assets/`（一般網頁），兩種外觀 A、B 都在 `style.css`，App 首頁最下方可以切換。
 - 手機功能在 `app/src/main/java/app/dripguide/`：`Scanner.kt` 是鏡頭和讀字，`MainActivity.kt` 是鬧鐘、存檔和備份。
 - 讀字用 ML Kit 中文模型，在手機上執行，不需要 API 金鑰。
-- 紀錄存在手機裡，可以匯出、匯入備份。
+- 掃描時會自動留下讀到最多字的那一格當包裝照片。
+- 紀錄和照片存在手機裡，可以匯出、匯入備份（一個 zip）。
 
 ## 測試
 
