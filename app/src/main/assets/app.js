@@ -36,17 +36,17 @@ function tune(l){
 
 /* ---------- 紀錄：存在手機裡 ---------- */
 const N=window.Native||null; // 手機功能，見 MainActivity.kt 的 Bridge
-let logs={},drinkAt='07:30',skin='a',S={v:'home'},savedAt=0;
+let logs={},drinkAt='07:30',skin='a',look='album',S={v:'home'},savedAt=0;
 // adding：匯入備份時只補上沒有的，不蓋掉手機裡比較新的紀錄
 function restore(text,adding=false){
   const m=JSON.parse(text||'{}');
   if(adding&&m.app!=='drip-guide')throw new Error('不是備份');
   if(/^\d\d:\d\d$/.test(m.drink))drinkAt=m.drink;
-  skin=pickOf(m.skin,['a','b'],'a');
+  skin=pickOf(m.skin,['a','b'],'a');look=pickOf(m.look,['album','list'],'album');
   for(const x of Object.values(m.logs||{})){const l=cup(x);if(/^[\w-]+$/.test(l.id)&&!(adding&&logs[l.id]))logs[l.id]=l}
   return m;
 }
-const pack=()=>JSON.stringify({app:'drip-guide',v:1,drink:drinkAt,skin,logs,state:S,savedAt:Date.now()});
+const pack=()=>JSON.stringify({app:'drip-guide',v:1,drink:drinkAt,skin,look,logs,state:S,savedAt:Date.now()});
 const keep=()=>{const t=pack();try{N?N.save(t):localStorage.setItem('drip-guide',t)}catch(e){}};
 const list=()=>Object.values(logs).sort((a,b)=>b.at-a.at);
 const brewing=()=>list().find(l=>l.status==='brewing');
@@ -60,6 +60,7 @@ const H=36e5;
 const hm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 const when=t=>{const a=new Date(),b=new Date(t);a.setHours(0,0,0,0);b.setHours(0,0,0,0);
   const n=Math.round((b-a)/864e5);return (n===0?'今天 ':n===1?'明天 ':n===-1?'昨天 ':(b.getMonth()+1)+'/'+b.getDate()+' ')+hm(t)};
+const day=t=>when(t).split(' ')[0];
 const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function plan(){
   const [h,m]=drinkAt.split(':').map(Number),now=Date.now(),d=new Date();
@@ -86,15 +87,15 @@ const scale=t=>`<ellipse cx="160" cy="300" rx="136" ry="7" fill="#000" opacity="
 const table=`<ellipse cx="160" cy="254" rx="96" ry="8" fill="#000" opacity=".2"/>`;
 function glass(o){ // level 0~1
   const y=250-132*(o.level||0);
-  return `<clipPath id="g"><path d="M100 104h120l-12 138q-1 8-9 8h-78q-8 0-9-8z"/></clipPath>
-  <g clip-path="url(#g)"><rect x="96" y="100" width="130" height="152" fill="#fff" opacity=".38"/>
+  const k='g'+(++drawn);return `<clipPath id="${k}"><path d="M100 104h120l-12 138q-1 8-9 8h-78q-8 0-9-8z"/></clipPath>
+  <g clip-path="url(#${k})"><rect x="96" y="100" width="130" height="152" fill="#fff" opacity=".38"/>
   <rect x="96" y="${y}" width="130" height="152" fill="#4b362c"/><rect x="96" y="${y}" width="130" height="7" fill="#8d6a55"/>
   ${o.ice?ices:''}<path d="M196 100h30v152h-42z" fill="#2b221e" opacity=".12"/><path d="M116 116l8 104" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
   <path d="M100 104h120l-12 138q-1 8-9 8h-78q-8 0-9-8z" fill="none" stroke="#fff" stroke-width="5"/>`;
 }
 function jar(o){
   const y=246-126*(o.level||0);
-  return `<clipPath id="j"><rect x="106" y="96" width="108" height="154" rx="16"/></clipPath><g clip-path="url(#j)"><rect x="106" y="96" width="108" height="154" fill="#fff" opacity=".28"/>
+  const k='j'+(++drawn);return `<clipPath id="${k}"><rect x="106" y="96" width="108" height="154" rx="16"/></clipPath><g clip-path="url(#${k})"><rect x="106" y="96" width="108" height="154" fill="#fff" opacity=".28"/>
   ${o.level?`<rect x="100" y="${y}" width="120" height="140" fill="${o.dark?'#5a4236':'#c9dadf'}" opacity="${o.dark?1:.8}"/>`:''}
   ${o.bag?`<g transform="rotate(-7 160 200)"><rect x="126" y="158" width="68" height="76" rx="6" fill="#f8f4ed"/><rect x="126" y="190" width="68" height="44" rx="6" fill="#6a5042"/><path d="M126 166h68" stroke="#cdbda4" stroke-width="3" stroke-dasharray="6 5"/></g>`:''}
   <path d="M190 96h30v154h-30z" fill="#2b221e" opacity=".14"/><path d="M121 118v96" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".6"/></g>
@@ -135,17 +136,17 @@ const flow={
   {h:'拿掉濾包',p:'夾出來直接丟掉，不要擠壓。蓋上蓋子輕輕晃幾下。',b:'拿掉了',o:{jar:1,level:.85,dark:1}},
   {k:'taste',o:{ice:1,level:.85}}]
 };
+let drawn=0; // 每張圖的裁切各用自己的編號，同一頁有好幾杯才不會互相影響
 const OUT=6,LAST=7,CROP='56 76 208 190';
 const MODE={ice:'冰手沖',cold:'冷泡'},RATE={good:'好喝',ok:'普通',bad:'不好喝','':'還沒評分'},WHY={bitter:'太苦或太澀',weak:'太淡',sour:'太酸',none:''};
 
 /* ---------- 狀態 ---------- */
-let up={},said='',page=0,seg=-1,rung=false,all=false,gone=null,eye=null,cam=null,tries=0,calm=0;
+let up={},said='',page=0,seg=-1,rung=false,logTop=0,gone=null,eye=null,cam=null,tries=0,calm=0;
 const btn=(id,t,c='go',x='')=>`<button type="button" id="${id}" class="${c}" ${x}>${t}</button>`;
 // 蓋滿整個半版的透明按鈕，點哪裡都算；要單獨點的東西疊在它上面
 const hit=(id,t,x='')=>`<button type="button" ${id?`id="${id}"`:''} class="whole" aria-label="${t}" ${x}></button>`;
 const act=(a,id,t,c='link')=>`<button type="button" data-a="${a}" data-id="${id}" class="${c}">${t}</button>`;
 const nice=s=>s%60?(s>60?Math.floor(s/60)+' 分 ':'')+s%60+' 秒':s/60+' 分鐘';
-const params=l=>{const r=recipe(l);return l.mode==='ice'?`粉 ${l.dose}g，熱水 ${r.hot}g，冰塊 ${r.ice}g，約 ${l.temp} 度`:`粉 ${l.dose}g，冷水 ${r.water}g`};
 
 /* ---------- 首頁 ---------- */
 function planHTML(){
@@ -159,17 +160,30 @@ function brewHTML(b){
   const t=old?'已經泡超過 24 小時，建議倒掉重做。':n<b.at+6*H?`正在冰箱裡泡，${when(b.out)} 拿掉濾包就能喝。`:`泡好了，最晚 ${when(Math.max(b.out,b.at+12*H))} 前拿掉濾包。`;
   return `<p>${esc(title(b))}${t}</p>`+(old?'':`<p><b>拿出來了就點這裡。</b></p>`+hit('','拿出來了',`data-a="open" data-id="${b.id}"`))+act('toss',b.id,'倒掉了，重新做一瓶');
 }
+// 紀錄的包裝照片；沒有照片就畫一杯
+const face=l=>l.photo?`<img class="face" data-of="${l.id}" loading="lazy" src="/photos/${l.photo}" alt="">`
+  :`<span class="face ${l.mode==='ice'?'ice':'night'}">${pic(l.mode==='ice'?{ice:1,level:.85}:{jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}</span>`;
 function logHTML(){
-  const a=list().filter(l=>l.status==='done'),n=all?a.length:6;
+  const a=list().filter(l=>l.status==='done'),tab=(k,t)=>btn('as-'+k,t,'as',`aria-pressed="${look===k}"`);
+  const row=l=>look==='album'?`${face(l)}<b class="nm">${esc(title(l))}</b><span>${RATE[l.rate]}，${day(l.at)}</span>`
+    :`${face(l)}<span><b class="nm">${esc(title(l))}</b><span>${day(l.at)}，${MODE[l.mode]}</span></span><span class="r ${l.rate}">${RATE[l.rate]}</span>`;
   return (gone?`<p class="note undo">已刪除「${esc(title(gone))}」 ${btn('undo','復原','link')}</p>`:'')+
-   (a.length?`<ul>${a.slice(0,n).map(l=>`<li class="${l.photo?'pic':''}">${l.photo?act('photo',l.id,img(l),'peek'):''}<h3>${esc(title(l))}</h3><span class="r ${l.rate}">${RATE[l.rate]}</span>
-    <p>${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}<br>${params(l)}${l.why&&WHY[l.why]?`<br>${WHY[l.why]}`:''}${l.note?`<br>${esc(l.note)}`:''}</p>
-    <div class="do">${act('again',l.id,'再泡這包')}${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('snap',l.id,l.photo?'換照片':'拍照片')}${act('del',l.id,'刪除')}</div></li>`).join('')}</ul>${a.length>n?btn('all',`看全部 ${a.length} 杯`,'sub'):''}`
+   (a.length?`<div class="looks">${tab('album','相簿')}${tab('list','列表')}</div><ul class="${look}">${a.map(l=>`<li>${act('cup',l.id,row(l),'cell')}</li>`).join('')}</ul>`
    :`<p style="margin-top:14px">還沒有紀錄。泡完第一杯，包裝照片、參數和你的評價就會出現在這裡。</p>`)+`<p class="tools">紀錄和照片都存在這支手機裡，換手機前先匯出備份。</p><div class="do tools">${btn('skin','換外觀','link')}${btn('export','匯出備份','link')}${btn('import','匯入備份','link')}${btn('check','檢查更新','link')}</div>${said?`<p class="note" role="status">${esc(said)}</p>`:''}`;
+}
+/* 一杯的細節：從紀錄點進來 */
+function one(){
+  const l=logs[S.id],r=recipe(l),d=(t,v)=>`<div><dt>${t}</dt><dd>${v}</dd></div>`;
+  app.innerHTML=`<main class="step log one"><div class="bar">${btn('back','返回','link')}</div><div class="main form">${l.photo?act('photo',l.id,face(l),'peek'):face(l)}<div class="txt">
+   <div class="hd"><h2 tabindex="-1">${esc(title(l))}</h2><span class="r ${l.rate}">${RATE[l.rate]}</span></div>
+   <p>${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}</p>
+   <dl class="sum">${d('咖啡粉',l.dose+'g')+(l.mode==='ice'?d('水溫',l.temp+' 度')+d('熱水',r.hot+'g')+d('冰塊',r.ice+'g'):d('冷開水',r.water+'g'))}</dl>
+   ${l.why&&WHY[l.why]||l.note?`<p>${[WHY[l.why],esc(l.note||'')].filter(Boolean).join('<br>')}</p>`:''}
+   ${act('again',l.id,'再泡這包','go')}<div class="do">${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('snap',l.id,l.photo?'換照片':'拍照片')}${act('del',l.id,'刪除')}</div></div></div></main>`;
 }
 function home(){
   const b=brewing(),u=list().find(l=>l.status==='done'&&!l.rate&&Date.now()-l.at<48*H);
-  const was=[...app.querySelectorAll('.pane')].map(e=>e.scrollTop),n=list().filter(l=>l.status==='done').length;
+  const old=[...app.querySelectorAll('.pane')].map(e=>e.scrollTop),was=old.length?old:[0,logTop],n=list().filter(l=>l.status==='done').length;
   app.innerHTML=`<main class="pages"><div class="pager" id="pager"><nav class="tabs">${btn('tab0','<span>泡咖啡</span>','tab')}${btn('tab1',`<span>喝過的咖啡${n?' '+n:''}</span>`,'tab')}</nav><div class="pane home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="num" aria-hidden="true"><b>10<small>分鐘</small></b></div><div class="txt"><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${hit('goIce2','開始冰手沖')}${u?act('rate',u.id,esc(title(u))+'還沒評分，說說好不好喝'):''}</div></section>
   <section class="night">${pic({jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}<div class="num" aria-hidden="true"><b>8<small>小時</small></b></div><div class="txt"><h2>明早再喝</h2>${b?brewHTML(b):`<p>用冷泡，不要熱沖後冰到隔天，那樣容易變苦澀。</p><label for="drink">幾點要喝<input type="time" id="drink" value="${drinkAt}"></label><div id="plan" class="txt">${planHTML()}</div>`}</div></section></div>
   <section class="pane log" aria-label="喝過的咖啡">${logHTML()}</section></div>
@@ -260,10 +274,10 @@ function sawShot(x){
 }
 // 離開拍照，回到原來的地方；有 photo 才換照片，其他都不動
 function leaveSnap(photo){
-  const {was,id,top}=S;calm=Date.now()+350;
+  const {was,id}=S;calm=Date.now()+350;
   if(was){S=photo?{...was,c:{...was.c,photo}}:was;return show()}
   if(photo&&logs[id])logs[id]={...logs[id],photo};
-  page=1;goHome();app.querySelector('.log').scrollTop=top||0;
+  if(logs[id])S={v:'one',id};else{page=1;S={v:'home'}}show();
 }
 // 帶入同一包、同一種做法的上次評價
 function openEdit(c,from,names=[]){
@@ -338,11 +352,11 @@ function step(){
   <div class="main go-step">${pic(o)}<div class="txt">${o.lcd?`<div class="lcd" aria-hidden="true">${o.lcd}</div>`:''}<div class="txt" aria-live="polite"><h2 tabindex="-1">${h}</h2><p>${p}</p></div>${clock?`<div class="clock" id="clock" role="timer">${clock}</div>`:''}${extra}<div class="acts">${acts}</div></div></div></main>`;
 }
 const now=(P,el)=>{let n=0;P.forEach((x,i)=>{if(el>=x.at)n=i});return n};
-const VIEW={home,pick,scan,snap,edit,ice:step,cold:step};
+const VIEW={home,one,pick,scan,snap,edit,ice:step,cold:step};
 function show(focus=true){if(S.v!=='scan'&&S.v!=='snap')stopScan();N&&N.keepOn(S.v!=='home');VIEW[S.v]();keep();if(focus){scrollTo(0,0);const h=app.querySelector('h2[tabindex]');if(h)h.focus({preventScroll:true})}}
 function go(v,i,x={}){S={v,i,mode:v,c:S.c,id:S.id,t0:0,...x};seg=-1;rung=false;show()}
 const goHome=()=>{S={v:'home'};show()};
-const newLog=(mode,x)=>{const id=S.id||'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.id=id;put(cup({...bean(S.c),miss:[],id,at:Date.now(),mode,...x}))};
+const newLog=(mode,x)=>{const id=S.id||'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.id=id;logTop=0;put(cup({...bean(S.c),miss:[],id,at:Date.now(),mode,...x}))};
 
 /* ---------- 操作 ---------- */
 const press={
@@ -362,12 +376,12 @@ const press={
     if(bad){bad.focus();bad.reportValidity();$('sum').scrollIntoView({block:'nearest'});return}
     S.c=bean(S.c);S.id='';go(S.mode,0)},
   next:()=>{if(S.v==='cold'&&S.i===OUT&&logs[S.id])put({...logs[S.id],status:'done'});go(S.v,S.i+1,{jump:S.jump})},
-  back:()=>{if(S.v==='snap')return leaveSnap();if(S.v==='pick'||S.v==='home')return goHome();if(S.v==='scan'||S.v==='edit'){S={v:'pick',mode:S.mode};return show()}if(S.jump)return goHome();if(S.i)return go(S.v,S.i-1);S={v:'edit',mode:S.v,c:S.c,from:'old',tip:''};show()},
+  back:()=>{if(S.v==='snap')return leaveSnap();if(S.v==='pick'||S.v==='home'||S.v==='one')return goHome();if(S.v==='scan'||S.v==='edit'){S={v:'pick',mode:S.mode};return show()}if(S.jump)return goHome();if(S.i)return go(S.v,S.i-1);S={v:'edit',mode:S.v,c:S.c,from:'old',tip:''};show()},
   home:goHome,quit:goHome,
   start:()=>{S.t0=Date.now();seg=0;rung=false;step();keep()},
   fridge:()=>{const p=plan(),n=Date.now();newLog('cold',{status:'brewing',out:p.k==='short'?n+8*H:p.out});go('cold',5)},
   redo:()=>{put({...logs[S.id],rate:'',why:''});show()},
-  all:()=>{all=true;home()},undo:()=>{put(gone);gone=null;home()}
+  'as-album':()=>{look='album';keep();home()},'as-list':()=>{look='list';keep();home()},undo:()=>{put(gone);gone=null;home()}
 };
 const on={
   open:l=>{S={c:bean(l),id:l.id};go('cold',OUT,{jump:true})},
@@ -376,8 +390,9 @@ const on={
   again:l=>{S={mode:l.mode};openEdit({...bean(l),ratio:l.baseRatio},'old')},
   use:l=>openEdit({...bean(l),ratio:l.baseRatio},'old'),
   photo:bigPhoto,
-  snap:l=>{S={v:'snap',mode:l.mode,id:l.id,top:app.querySelector('.log').scrollTop};show()},
-  del:l=>{gone=l;drop(l.id);home()}
+  cup:l=>{logTop=app.querySelector('.log').scrollTop;S={v:'one',id:l.id};show()},
+  snap:l=>{S={v:'snap',mode:l.mode,id:l.id};show()},
+  del:l=>{gone=l;drop(l.id);page=1;goHome()}
 };
 app.addEventListener('click',e=>{
   if(e.target.id==='aim'){N&&N.focus(e.clientX/innerWidth,e.clientY/innerHeight);const a=e.target;a.style.setProperty('--x',e.offsetX+'px');a.style.setProperty('--y',e.offsetY+'px');a.classList.remove('tap');void a.offsetWidth;a.classList.add('tap');return}
@@ -389,9 +404,9 @@ app.addEventListener('click',e=>{
   else if(b.id.startsWith('w-')){put({...l,why:b.id.slice(2)});show()}
   else if(press[b.id])press[b.id]();
 });
-app.addEventListener('error',e=>{ // 照片檔不在了：拿掉圖，留下拍照的按鈕
-  const t=e.target,li=t.closest('.log li'),fig=t.closest('.shot');if(t.tagName!=='IMG')return;
-  if(fig)fig.outerHTML=noShot();else if(li){li.classList.remove('pic');li.querySelector('[data-a=snap]').textContent='拍照片';t.closest('.peek').remove()}else t.remove();
+app.addEventListener('error',e=>{ // 照片檔不在了：換成畫的那杯，留下拍照的按鈕
+  const t=e.target,l=logs[t.dataset.of],peek=t.closest('.peek'),re=app.querySelector('.one [data-a=snap]'),fig=t.closest('.shot');if(t.tagName!=='IMG')return;
+  if(fig)fig.outerHTML=noShot();else if(l){(peek||t).outerHTML=face({...l,photo:''});if(re)re.textContent='拍照片'}else t.remove();
 },true);
 // 離開 App 再回來，手機會自己關掉補光
 document.addEventListener('visibilitychange',()=>{const e=eye||cam,b=$('torch');if(!document.hidden&&e&&b){e.torch=false;b.setAttribute('aria-pressed',false)}});
@@ -442,7 +457,8 @@ window.onBack=()=>{const d=document.querySelector('dialog');if(d){d.remove();ret
 /* ---------- 啟動：20 分鐘內被系統關掉就接著做 ---------- */
 {
   let m={};try{m=restore(N?N.load():localStorage.getItem('drip-guide'))}catch(e){}
-  let d=m.state||{};if(d.v==='snap'){if(!d.was)page=1;d=d.was||{}} // 拍照拍到一半：回確認頁或紀錄頁，照片沒換
+  let d=m.state||{};if(d.v==='snap')d=d.was||{v:'one',id:d.id}; // 拍照拍到一半：回確認頁或那一杯，照片沒換
+  if(d.v==='one'&&logs[d.id]){page=1;if(Date.now()-m.savedAt<20*6e4)S={v:'one',id:d.id}}
   const mode=pickOf(d.mode,['ice','cold']);
   if(mode&&Date.now()-m.savedAt<20*6e4){
     if(d.v==='pick'||d.v==='scan')S={v:'pick',mode};

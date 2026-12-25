@@ -35,7 +35,9 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   await p.clock.runFor(70000);ok(await h()==='拿掉濾包','注水結束自動下一步');await p.click('#next');await p.click('#next');await shot('taste');
   await p.click('#r-bad');await p.click('#w-bitter');await p.fill('#note','有柑橘味');await shot('done');await p.evaluate(()=>onBack());
   await p.click('#quit'); // 返回鍵退一步後離開
-  await swipe();ok(await p.locator('.log li .thumb').count()===1,'紀錄有包裝照片');await shot('log');
+  await swipe();ok(await p.locator('.album li img').count()===1,'相簿有包裝照片');await shot('log');
+  await p.click('#as-list');ok(await p.locator('.list li img').count()===1&&(await p.innerText('.list')).includes('不好喝'),'可以換成列表');await shot('list');await p.reload();await p.evaluate(()=>fromNative('insets',{t:32,b:20}));await swipe();ok(await p.locator('.list li').count()===1,'記得上次選列表');await p.click('#as-album');
+  await p.click('.album li .cell');const t1=await p.innerText('.one');ok(await h()==='日曬耶加雪菲'&&['不好喝','有柑橘味','太苦','91 度'].every(x=>t1.includes(x)),'點一杯看得到評價、備註和參數');await shot('one');
   await p.click('.peek');await shot('photo');ok(await p.evaluate(()=>onBack())===true&&await p.locator('dialog').count()===0,'返回鍵關掉大圖');
   await p.click('[data-a=del]');ok(await p.locator('.log li').count()===0,'可以刪除');await p.click('#undo');ok(await p.locator('.log li').count()===1&&await p.evaluate(()=>{const g=document.getElementById('pager');return g.scrollLeft>=g.clientWidth-1}),'復原後還在紀錄頁');
   ok(await p.evaluate(()=>onBack())===true,'紀錄頁按返回鍵回到泡咖啡');await p.waitForFunction(()=>document.getElementById('pager').scrollLeft<1);
@@ -46,7 +48,7 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   ok((await p.innerText('.note')).includes('89 度'),'同一包會套用上次的評價');
   ok(await p.evaluate(()=>onBack())===true,'返回鍵回上一頁');await p.click('#quit');ok(await p.evaluate(()=>onBack())===false,'首頁按返回鍵離開');
   {const last=n=>p.evaluate(n=>__calls.filter(c=>c[0]===n).length,n);await p.evaluate(()=>{const m=JSON.parse(localStorage.getItem('__disk')),k=Object.keys(m.logs).find(k=>m.logs[k].note);m.logs={[k]:{...m.logs[k],note:'舊的',rate:''},lnew:{...m.logs[k],id:'lnew',name:'新來的'}};fromNative('import',JSON.stringify(m))});
-  const t=await p.innerText('.log');ok(t.includes('多了 1 筆')&&t.includes('有柑橘味')&&!t.includes('舊的')&&t.includes('新來的'),'匯入只補沒有的，不蓋掉新的紀錄');await p.evaluate(()=>fromNative('import','{"a":1}'));ok((await p.innerText('.log')).includes('不是咖啡紀錄'),'匯入別的檔案有提示');
+  const t=await p.innerText('.log'),ns=await p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('__disk')).logs).map(l=>l.note));ok(t.includes('多了 1 筆')&&t.includes('新來的')&&ns.includes('有柑橘味')&&t.includes('不好喝'),'匯入只補沒有的，不蓋掉新的紀錄');await p.evaluate(()=>fromNative('import','{"a":1}'));ok((await p.innerText('.log')).includes('不是咖啡紀錄'),'匯入別的檔案有提示');
   await p.evaluate(()=>fromNative('release',{v:'v9',now:'1',notes:''}));await p.click('#goIce2');await p.evaluate(()=>fromNative('update',{st:'ready'}));ok(await last('install')===0,'沖到一半不跳出安裝');await p.click('#quit');await p.click('#install');ok(await last('install')===1,'回首頁可以安裝');await p.evaluate(()=>fromNative('release',{v:'v1',now:'1',notes:''}))}
   await p.evaluate(()=>fromNative('import','{壞掉'));ok((await p.innerText('.log')).includes('不是咖啡紀錄'),'匯入壞檔有提示');
  await p.click('#check');await p.evaluate(()=>fromNative('release',{v:'1.2',now:'1.2',notes:'',ask:true}));ok((await p.innerText('.log')).includes('已經是最新版（1.2）')&&!await p.innerText('#up'),'沒有新版本會說明');
@@ -93,16 +95,17 @@ async function front(p,{skin,shot,h,W,H}){
   // 舊紀錄：兩筆共用同一張，再加一筆沒照片的
   await p.evaluate(()=>{const m=JSON.parse(localStorage.getItem('__disk')),b={name:'共用照片',shop:'甲',roast:'中焙',dose:11,ratio:15.5,temp:88,baseRatio:15,photo:'same.jpg',mode:'ice',status:'done',rate:'ok',note:'備註',at:Date.now()-9e6},x={app:'drip-guide',logs:{q1:{...b,id:'q1'},q2:{...b,id:'q2',at:b.at-9e6},q3:{...b,id:'q3',name:'沒照片的',photo:'',at:Date.now()-1e6}}};fromNative('import',JSON.stringify(x))});
   await p.click('#tab1');await p.waitForFunction(()=>{const g=document.getElementById('pager');return g.scrollLeft>=g.clientWidth-1});
-  const link=id=>p.locator(`[data-a=snap][data-id=${id}]`),was=(await disk()).logs;ok(await link('q3').innerText()==='拍照片'&&await link('q1').innerText()==='換照片','每筆紀錄都能拍照片');
+  const cell=id=>p.locator(`[data-a=cup][data-id=${id}]`),link=id=>p.locator(`[data-a=snap][data-id=${id}]`),was=(await disk()).logs;
+  await cell('q3').click();ok(await link('q3').innerText()==='拍照片','沒照片的紀錄可以拍');await back();await cell('q1').click();ok(await link('q1').innerText()==='換照片','有照片的紀錄可以換');
   const top=()=>p.evaluate(()=>document.querySelector('.log').scrollTop);
   await link('q1').click();await p.click('#shutter');await reply({photo:'n1.jpg'});await p.click('#usePhoto');await calm();
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);let now=(await disk()).logs;ok(same(now,{...was,q1:{...was.q1,photo:'n1.jpg'}}),'只換這一筆的照片，共用舊照片的那筆不變');
-  ok(await p.getAttribute('#tab1','aria-current')==='true','拍完回到喝過的咖啡');await shot('log-photo');
-  await link('q2').scrollIntoViewIfNeeded();const y=await top();await link('q2').click();await p.click('#shutter');await reply({photo:'n2.jpg'});await back();await calm();ok(same((await disk()).logs,now)&&Math.abs(await top()-y)<2,'紀錄拍了不用，照片沒換，停在原來的位置');
-  await link('q3').click();await p.reload();await p.evaluate(()=>fromNative('insets',{t:32,b:20}));ok(await p.getAttribute('#tab1','aria-current')==='true'&&same((await disk()).logs,now),'從紀錄拍照時 App 被關掉，回到紀錄頁');
-  await link('q3').click();await p.click('#shutter');await reply({photo:'n3.jpg'});await p.click('#usePhoto');ok(same((await disk()).logs,{...now,q3:{...now.q3,photo:'n3.jpg'}})&&await link('q3').innerText()==='換照片','沒照片的舊紀錄可以補');await calm();
+  ok(await h()==='共用照片'&&(await p.getAttribute('.one img','src')).endsWith('n1.jpg'),'拍完回到那一杯');await shot('one-photo');await p.click('#back');ok(await p.getAttribute('#tab1','aria-current')==='true','返回後在喝過的咖啡');
+  await cell('q2').scrollIntoViewIfNeeded();await p.evaluate(()=>{document.querySelector('.log').scrollTop+=40});const y=await top();await cell('q2').click();await link('q2').click();await p.click('#shutter');await reply({photo:'n2.jpg'});await back();await calm();ok(await h()==='共用照片','不用這張，回到那一杯');await back();ok(y>0&&same((await disk()).logs,now)&&Math.abs(await top()-y)<2,'紀錄拍了不用，照片沒換，停在原來的位置');
+  await cell('q3').click();await link('q3').click();await p.reload();await p.evaluate(()=>fromNative('insets',{t:32,b:20}));ok(await h()==='沒照片的'&&same((await disk()).logs,now),'從紀錄拍照時 App 被關掉，回到那一杯');
+  await link('q3').click();await p.click('#shutter');await reply({photo:'n3.jpg'});await p.click('#usePhoto');ok(same((await disk()).logs,{...now,q3:{...now.q3,photo:'n3.jpg'}})&&await link('q3').innerText()==='換照片','沒照片的舊紀錄可以補');await calm();await back();
   // 照片檔不見了，還是能拍
   await p.route('**/photos/gone.jpg',r=>r.abort());await p.evaluate(()=>fromNative('import',JSON.stringify({app:'drip-guide',logs:{q4:{id:'q4',name:'照片不見了',photo:'gone.jpg',at:Date.now()}}})));
-  await p.waitForFunction(()=>!document.querySelector('li:has([data-id=q4]) img'));ok(await link('q4').innerText()==='拍照片'&&await p.locator('li.pic:has([data-id=q4])').count()===0,'照片檔不見的紀錄可以重拍');
+  await p.waitForFunction(()=>document.querySelector('[data-id=q4] span.face'));await cell('q4').click();await p.waitForFunction(()=>document.querySelector('.one span.face'));ok(await link('q4').innerText()==='拍照片','照片檔不見的紀錄可以重拍');
   await p.click('[data-a=again][data-id=q4]');await p.waitForFunction(()=>!document.querySelector('.shot img'));ok(await inView(p.locator('#snap')),'確認頁的照片檔不見了，還有拍照按鈕');
 }
