@@ -159,8 +159,7 @@ function brewHTML(b){
 }
 function logHTML(){
   const a=list().filter(l=>l.status==='done'),n=all?a.length:6;
-  return `<h2>喝過的咖啡</h2>`+
-   (gone?`<p class="note undo">已刪除「${esc(title(gone))}」 ${btn('undo','復原','link')}</p>`:'')+
+  return (gone?`<p class="note undo">已刪除「${esc(title(gone))}」 ${btn('undo','復原','link')}</p>`:'')+
    (a.length?`<ul>${a.slice(0,n).map(l=>`<li class="${l.photo?'pic':''}">${l.photo?act('photo',l.id,img(l),'peek'):''}<h3>${esc(title(l))}</h3><span class="r ${l.rate}">${RATE[l.rate]}</span>
     <p>${esc([when(l.at),MODE[l.mode],l.shop,l.roast].filter(Boolean).join('，'))}<br>${params(l)}${l.why&&WHY[l.why]?`<br>${WHY[l.why]}`:''}${l.note?`<br>${esc(l.note)}`:''}</p>
     <div class="do">${act('again',l.id,'再泡這包')}${act('rate',l.id,l.rate?'改評價':'說說好不好喝')}${act('del',l.id,'刪除')}</div></li>`).join('')}</ul>${a.length>n?btn('all',`看全部 ${a.length} 杯`,'sub'):''}`
@@ -169,13 +168,12 @@ function logHTML(){
 function home(){
   const b=brewing(),u=list().find(l=>l.status==='done'&&!l.rate&&Date.now()-l.at<48*H);
   const was=[...app.querySelectorAll('.pane')].map(e=>e.scrollTop),n=list().filter(l=>l.status==='done').length;
-  app.innerHTML=`<main class="pages"><div class="pager" id="pager"><div class="pane home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="txt"><div class="num" aria-hidden="true">10<small>分鐘</small></div><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${btn('goIce2','開始冰手沖')}${u?`<p>${esc(title(u))}還沒評分。</p>${act('rate',u.id,'說說好不好喝','sub')}`:''}</div></section>
-  <section class="night">${pic({jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}<div class="txt"><div class="num" aria-hidden="true">8<small>小時</small></div><h2>明早再喝</h2>${b?brewHTML(b):`<p>用冷泡，不要熱沖後冰到隔天，那樣容易變苦澀。</p><label for="drink">幾點要喝<input type="time" id="drink" value="${drinkAt}"></label><div id="plan" class="txt">${planHTML()}</div>`}</div></section></div>
-  <section class="pane log">${logHTML()}</section></div>
-  <div id="up" class="up" role="status">${upHTML()}</div>
-  <nav class="tabs">${btn('tab0','泡咖啡','tab')}${btn('tab1',`喝過的咖啡${n?' '+n:''}`,'tab')}</nav></main>`;
+  app.innerHTML=`<main class="pages"><div class="pager" id="pager"><nav class="tabs">${btn('tab0','<span>泡咖啡</span>','tab')}${btn('tab1',`<span>喝過的咖啡${n?' '+n:''}</span>`,'tab')}</nav><div class="pane home"><section class="ice">${pic({ice:1,level:.85},CROP)}<div class="num" aria-hidden="true"><b>10<small>分鐘</small></b></div><div class="txt"><h2>現在就喝</h2><p>冰手沖，約 10 分鐘。掃一下包裝，我算好水量和冰塊，你照著做。</p>${btn('goIce2','開始冰手沖')}${u?`<p>${esc(title(u))}還沒評分。</p>${act('rate',u.id,'說說好不好喝','sub')}`:''}</div></section>
+  <section class="night">${pic({jar:1,bag:1,level:.9,lid:1,dark:1},CROP)}<div class="num" aria-hidden="true"><b>8<small>小時</small></b></div><div class="txt"><h2>明早再喝</h2>${b?brewHTML(b):`<p>用冷泡，不要熱沖後冰到隔天，那樣容易變苦澀。</p><label for="drink">幾點要喝<input type="time" id="drink" value="${drinkAt}"></label><div id="plan" class="txt">${planHTML()}</div>`}</div></section></div>
+  <section class="pane log" aria-label="喝過的咖啡">${logHTML()}</section></div>
+  <div id="up" class="up" role="status">${upHTML()}</div></main>`;
   // 重畫後留在原來那一頁、原來的捲動位置
-  const g=$('pager');g.scrollLeft=page*g.clientWidth;[...g.children].forEach((e,i)=>{e.scrollTop=was[i]||0});
+  const g=$('pager');g.scrollLeft=page*g.clientWidth;g.querySelectorAll('.pane').forEach((e,i)=>{e.scrollTop=was[i]||0});
   g.addEventListener('scroll',()=>{if(!g.isConnected||!g.clientWidth)return;const i=Math.round(g.scrollLeft/g.clientWidth);if(i!==page){page=i;markTab()}},{passive:true});
   markTab();
 }
@@ -199,7 +197,7 @@ function sawRelease(x){
 }
 /* 左右滑：第一頁泡咖啡，第二頁喝過的咖啡 */
 const markTab=()=>[0,1].forEach(i=>$('tab'+i).setAttribute('aria-current',i===page));
-const slide=i=>{const g=$('pager');g.scrollTo({left:i*g.clientWidth,behavior:'smooth'})};
+const slide=i=>{const g=$('pager');g.scrollTo({left:i*g.clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
 function bigPhoto(l){const d=document.createElement('dialog');d.className='big';d.innerHTML=img(l,'')+btn('shut','關閉','sub');d.onclick=d.onclose=()=>d.remove();document.body.append(d);d.showModal()}
 
 /* ---------- 選咖啡、讀包裝、確認參數 ---------- */

@@ -14,7 +14,12 @@ const PACK=`<div id="fake" style="position:fixed;inset:0;z-index:-1;background:#
   const swipe=async()=>{await p.click('#tab1');await p.waitForFunction(()=>{const g=document.getElementById('pager');return g.scrollLeft>=g.clientWidth-1})};
   const h=()=>p.locator('h2').first().innerText(),shot=async n=>{const w=await p.evaluate(()=>document.documentElement.scrollWidth);if(w>W)ok(false,n+' 太寬 '+w);if(out&&W===412)await p.screenshot({path:`${out}/${skin}-${n}.png`});else if(out)await p.screenshot({path:`${out}/small-${skin}-${n}.png`})};
   await shot('home');
-  ok(await p.evaluate(()=>{const r=document.getElementById('tab1').getBoundingClientRect();return r.top>0&&r.bottom<=innerHeight}),'首頁一打開就看得到「喝過的咖啡」');await p.click('#goIce2');await shot('pick');await p.click('#scan');
+  ok(await p.evaluate(()=>{const r=document.getElementById('tab1').getBoundingClientRect();return r.top>0&&r.bottom<=innerHeight}),'首頁一打開就看得到「喝過的咖啡」');
+  const seen=()=>p.evaluate(()=>['#goIce2','#plan button'].every(q=>{const r=document.querySelector(q).getBoundingClientRect();return r.top>=0&&r.bottom<=document.getElementById('pager').getBoundingClientRect().bottom}));
+  ok(await seen(),'兩顆開始按鈕不用捲就看得到');ok(await p.evaluate(()=>[...document.querySelectorAll('.tab')].every(e=>e.offsetHeight>=48&&e.offsetWidth>=48)),'刊頭好按');
+  {const cdp=await c.newCDPSession(p),T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y}]}),drag=async(d,y)=>{const x=W/2-d/2;await T('touchStart',x,y);for(let i=1;i<=12;i++){await T('touchMove',x+d*i/12,y);await new Promise(r=>setTimeout(r,16))}await T('touchEnd')},at=i=>p.waitForFunction(i=>{const g=document.getElementById('pager');return Math.abs(g.scrollLeft-i*g.clientWidth)<1&&document.getElementById('tab'+i).getAttribute('aria-current')==='true'},i);
+  await drag(-W*.7,H*.6);await at(1);await drag(W*.7,H*.6);await at(0);await drag(-W*.7,60);await at(1);await drag(W*.7,60);await at(0);ok(true,'手指左右滑會換頁，從刊頭滑也行')}
+  await p.click('#goIce2');await shot('pick');await p.click('#scan');
   await p.evaluate(x=>document.body.insertAdjacentHTML('beforeend',x),PACK);
   const see=t=>p.evaluate(t=>fromNative('lines',t),t),L=(t,h=20)=>({t,h});
   for(let i=0;i<2;i++)await see([L('日曬耶加雪菲',40),L('衣索比亞',18),L('淺中焙'),L('內容量 10 g'),L('粉水比 1 : 15')]);
