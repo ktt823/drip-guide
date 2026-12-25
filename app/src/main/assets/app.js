@@ -364,8 +364,9 @@ const CUT='92 88 136 170';
 const ASK=[['r-good','好喝','','一下就喝完了'],['r-ok','普通','','喝得下去'],['r-bad','不好喝','','不想再喝一口']];
 const WHYS=[['w-bitter','太苦','或太澀','喝完嘴巴乾乾的'],['w-weak','太淡','','像在喝水'],['w-sour','太酸','','酸到皺眉頭'],['w-none','','說不上來','先記著，做法不變']];
 const bands=(a,c)=>`<div class="bands ${c}" role="group" aria-labelledby="ask">${a.map(([id,big,rest,p])=>{const k=id.slice(2);return `<button type="button" id="${id}" class="band k k-${k}" aria-label="${big+rest}，${p}">${skin==='b'?'':tastePic(k,CUT)}<b class="ans">${big}<small>${rest}</small></b><span class="hint">${p}</span></button>`}).join('')}</div>`;
+// S.re 是重新評價時選到一半的答案，選完才換掉舊的，中途離開舊評價還在
 function taste(L){
-  const l=logs[S.id],cold=l.mode==='cold',wrap=(c,x)=>{app.innerHTML=`<main class="rate ${cold?'night':'ice'} ${c}">${x}</main>`};
+  const l={...logs[S.id],...S.re},cold=l.mode==='cold',wrap=(c,x)=>{app.innerHTML=`<main class="rate ${cold?'night':'ice'} ${c}">${x}</main>`};
   const top=(h,p)=>`<div class="top">${barHTML(L)}<h2 id="ask" tabindex="-1">${h}</h2><p>${p}</p></div>`;
   if(!l.rate)return wrap('',top('好喝嗎？',`先喝幾口<span class="cut">${esc(title(l))}</span>再回答。${cold?'加冰塊也可以，今天喝完。':''}`)+bands(ASK,'ask'));
   if(l.rate!=='good'&&!l.why)return wrap('',top('哪裡不對？',`你說${RATE[l.rate]}，選最明顯的一個。`)+bands(WHYS,'why'));
@@ -411,13 +412,13 @@ const press={
   home:goHome,quit:goHome,
   start:()=>{S.t0=Date.now();seg=0;rung=false;step();keep()},
   fridge:()=>{const p=plan(),n=Date.now();newLog('cold',{status:'brewing',out:p.k==='short'?n+8*H:p.out});go('cold',5)},
-  redo:()=>{put({...logs[S.id],rate:'',why:''});show()},
+  redo:()=>{S.re={rate:'',why:''};show()},
   'as-album':()=>{look='album';keep();home()},'as-list':()=>{look='list';keep();home()},undo:()=>{put(gone);gone=null;home()}
 };
 const on={
   open:l=>{S={c:bean(l),id:l.id};go('cold',OUT,{jump:true})},
   toss:l=>{drop(l.id);home()},
-  rate:l=>{if(l.rate)put({...l,rate:'',why:''});S={c:bean(l),id:l.id};go(l.mode,LAST,{jump:true})},
+  rate:l=>{S={c:bean(l),id:l.id};go(l.mode,LAST,{jump:true,...(l.rate?{re:{rate:'',why:''}}:{})})},
   again:l=>{S={mode:l.mode};openEdit({...bean(l),ratio:l.baseRatio},'old')},
   use:l=>openEdit({...bean(l),ratio:l.baseRatio},'old'),
   photo:bigPhoto,
@@ -432,8 +433,8 @@ app.addEventListener('click',e=>{
   if(b.dataset.n){S.c={...S.c,name:S.names[b.dataset.n],miss:S.c.miss.filter(x=>x!=='name')};$('c-name').value=S.c.name;return}
   if(b.dataset.a){const l=logs[b.dataset.id];if(l)on[b.dataset.a](l);return}
   const l=logs[S.id];
-  if(b.id.startsWith('r-')){put({...l,rate:b.id.slice(2),why:''});calm=Date.now()+350;show()}
-  else if(b.id.startsWith('w-')){put({...l,why:b.id.slice(2)});calm=Date.now()+350;show()}
+  if(b.id.startsWith('r-')){const a={rate:b.id.slice(2),why:''};if(S.re&&a.rate!=='good')S.re=a;else{delete S.re;put({...l,...a})}calm=Date.now()+350;show()}
+  else if(b.id.startsWith('w-')){const a={...S.re,why:b.id.slice(2)};delete S.re;put({...l,...a});calm=Date.now()+350;show()}
   else if(press[b.id])press[b.id]();
 });
 app.addEventListener('error',e=>{ // 照片檔不在了：換成畫的那杯，留下拍照的按鈕
@@ -496,7 +497,7 @@ window.onBack=()=>{const d=document.querySelector('dialog');if(d){d.remove();ret
     if(d.v==='pick'||d.v==='scan')S={v:'pick',mode};
     else if(d.v==='edit'&&d.c)S={v:'edit',mode,c:bean(d.c),from:pickOf(d.from,['photo','old','hand'],'hand'),tip:String(d.tip||''),names:Array.isArray(d.names)?d.names.map(String):[]};
     else if((d.v==='ice'||d.v==='cold')&&d.c&&Number.isInteger(d.i)&&d.i>=0&&d.i<=LAST&&(!(d.v==='ice'?d.i===LAST:d.i>4)||logs[d.id]))
-      S={v:d.v,mode:d.v,i:d.i,c:bean(d.c),id:logs[d.id]?d.id:'',t0:num(d.t0,0,9e15,0),jump:!!d.jump,rang:!!d.rang};
+      S={v:d.v,mode:d.v,i:d.i,c:bean(d.c),id:logs[d.id]?d.id:'',t0:num(d.t0,0,9e15,0),jump:!!d.jump,rang:!!d.rang,...(d.re?{re:{rate:pickOf(d.re.rate,['good','ok','bad'],''),why:''}}:{})};
   }
   if(N&&Object.keys(logs).length)N.keepPhotos(JSON.stringify([...Object.values(logs),S.c||{}].map(l=>l.photo).filter(Boolean))); // 清掉沒用到的照片
   wearSkin();show(false);

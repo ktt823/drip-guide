@@ -82,7 +82,15 @@ async function rating(b,skin,W,H,t,bot){
     await p.mouse.click(W/2,s.y+30);ok(!(await disk(id)).why,'連點兩下不會誤選原因'+tag);await calm();
     ok(await bands(Y)&&await text(),'哪裡不對？四塊填滿，不用捲'+tag);await p.locator('#w-weak').click({position:{x:W-4,y:4}});await calm();const l=await disk(id);ok(l.rate==='ok'&&l.why==='weak','存的格式不變'+tag);
     const say=await p.innerText('.rate');ok(await fits()&&await text()&&['普通','太淡'].every(x=>say.includes(x))&&await p.getAttribute('.turn','aria-label')===(id==='i'?'從 90 度改成 92 度':'從 150 g改成 140 g'),'記好了說清楚評價和下次的改變，不用捲'+tag);
-    await p.click('#redo',{position:{x:W-5,y:5}});await calm();ok(await p.locator('#r-good').count()===1&&!(await disk(id)).rate,'整塊都能重選'+tag);
+    await p.click('#redo',{position:{x:W-5,y:5}});await calm();ok(await p.locator('#r-good').count()===1,'整塊都能重選'+tag);
+    // 沒選完就離開，舊評價和備註都要在；選完才換
+    const held=async()=>{const l=await disk(id);return l.rate==='ok'&&l.why==='weak'};ok(await held(),'重選還沒選完，舊評價還在'+tag);await p.click('#back');ok(await held(),'重選一半離開，舊評價還在'+tag);
+    await rate(id);await p.click('#r-bad');await calm();ok(await p.locator('#w-sour').count()===1&&await held(),'改評價選到一半，舊評價還在'+tag);
+    await p.reload();await p.evaluate(([t,b])=>fromNative('insets',{t,b}),[t,bot]);ok(await p.locator('#w-sour').count()===1&&(await p.innerText('.rate')).includes('你說不好喝')&&await held(),'App 被關掉，接著選，舊評價還在'+tag);
+    await p.evaluate(()=>onBack());ok(await held(),'按手機返回鍵，舊評價還在'+tag);
+    await rate(id);await p.click('#r-bad');await calm();await p.click('#w-sour');await calm();{const l=await disk(id);ok(l.rate==='bad'&&l.why==='sour','選完才換成新的'+tag)}
+    await p.click('#redo');await calm();await p.click('#r-good');await calm();{const l=await disk(id);ok(l.rate==='good'&&!l.why&&await p.locator('#home').count()===1,'改成好喝，原因一起清掉'+tag)}
+    await p.click('#redo');await calm();
     await p.click('#r-ok');await calm();await p.click('#w-weak');await calm();await p.fill('#note','範例備註');await p.click('#home',{position:{x:W-5,y:5}});await calm();ok((await disk(id)).note==='範例備註','存好回首頁'+tag);
   }
   await rate('long');ok(await bands(R),'名字很長也不用捲'+tag);await p.click('#r-good');await calm();ok(await fits(),'說好喝也不用捲'+tag);await p.click('#back');
