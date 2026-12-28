@@ -23,7 +23,7 @@ const person=p=>{const c=p.click.bind(p);p.click=async(...a)=>{await p.clock.run
   ok(await seen(),'上下兩個半版不用捲就看得完');ok(await whole(),'半版整塊都點得到');await p.click('#goCold',{position:{x:W-6,y:6}});ok(await h()==='這次泡哪一包？'&&(await p.evaluate(()=>JSON.parse(localStorage.getItem('__disk')).state.mode))==='cold','點下半的角落就開始冷泡');await p.evaluate(()=>onBack());await p.click('#drink');ok(await p.locator('#drink').count()===1,'點時間不會跳走');ok(await p.evaluate(()=>[...document.querySelectorAll('.tab')].every(e=>e.offsetHeight>=48&&e.offsetWidth>=48)),'刊頭好按');
   {const cdp=await c.newCDPSession(p),T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y}]}),drag=async(d,y)=>{const x=W/2-d/2;await T('touchStart',x,y);for(let i=1;i<=12;i++){await T('touchMove',x+d*i/12,y);await new Promise(r=>setTimeout(r,16))}await T('touchEnd')},at=i=>p.waitForFunction(i=>{const g=document.getElementById('pager');return Math.abs(g.scrollLeft-i*g.clientWidth)<1&&document.getElementById('tab'+i).getAttribute('aria-current')==='true'},i);
   await drag(-W*.7,H*.6);await at(1);await drag(W*.7,H*.6);await at(0);await drag(-W*.7,60);await at(1);await drag(W*.7,60);await at(0);ok(true,'手指左右滑會換頁，從刊頭滑也行')}
-  await p.click('#goIce2');await shot('pick');await p.click('#scan');
+  await p.click('#goIce2');await shot('pick');await p.click('#kindDrip');
   await p.evaluate(x=>document.body.insertAdjacentHTML('beforeend',x),PACK);
   const see=t=>p.evaluate(t=>fromNative('lines',t),t),L=(t,h=20)=>({t,h});
   for(let i=0;i<2;i++)await see([L('日曬耶加雪菲',40),L('衣索比亞',18),L('淺中焙'),L('內容量 10 g'),L('粉水比 1 : 15')]);
@@ -46,7 +46,7 @@ const person=p=>{const c=p.click.bind(p);p.click=async(...a)=>{await p.clock.run
   await p.click('#goCold',{position:{x:20,y:20}});await p.click('[data-a=use]');await p.click('#begin');for(let i=0;i<4;i++)await p.click('#next');await shot('fridge');await p.click('#fridge');await p.click('#alarm');
   ok(JSON.stringify((await p.evaluate(()=>__calls)).find(c=>c[0]==='alarm').slice(1,3))==='[7,30]','幫忙設 07:30 鬧鐘');await shot('night');await p.click('#home');
   ok((await p.innerText('.night')).includes('正在冰箱裡泡'),'首頁記得冰箱那瓶');
-  await p.click('#goIce2');await p.click('#scan');for(let i=0;i<2;i++)await see([L('日曬 耶加雪菲'),L('10g')]);await p.click('#done');
+  await p.click('#goIce2');await p.click('#kindDrip');for(let i=0;i<2;i++)await see([L('日曬 耶加雪菲'),L('10g')]);await p.click('#done');
   ok((await p.innerText('.note')).includes('89 度'),'同一包會套用上次的評價');
   ok(await p.evaluate(()=>onBack())===true,'返回鍵回上一頁');await p.click('#quit');ok(await p.evaluate(()=>onBack())===false,'首頁按返回鍵離開');
   {const last=n=>p.evaluate(n=>__calls.filter(c=>c[0]===n).length,n);await p.evaluate(()=>{const m=JSON.parse(localStorage.getItem('__disk')),k=Object.keys(m.logs).find(k=>m.logs[k].note);m.logs={[k]:{...m.logs[k],note:'舊的',rate:''},lnew:{...m.logs[k],id:'lnew',name:'新來的'}};fromNative('import',JSON.stringify(m))});
@@ -58,7 +58,7 @@ const person=p=>{const c=p.click.bind(p);p.click=async(...a)=>{await p.clock.run
   await p.click('#update');await p.evaluate(()=>fromNative('update',{pct:45}));ok((await p.innerText('#up')).includes('45%')&&(await p.evaluate(()=>__calls.map(c=>c[0]))).includes('update'),'按更新會下載');await p.evaluate(()=>fromNative('update',{st:'fail'}));ok((await p.innerText('#up')).includes('重試'),'下載失敗可以重試');
   await front(p,{skin,shot,h,W,H});
  }));
- await Promise.all(['a','b'].flatMap(skin=>[[360,792,41,16],[360,640,24,16],[412,915,41,16]].flatMap(z=>[rating(b,skin,...z),guide(b,skin,...z)])));
+ await Promise.all(['a','b'].flatMap(skin=>[[360,792,41,16],[360,640,24,16],[412,915,41,16]].flatMap(z=>[rating(b,skin,...z),guide(b,skin,...z),bean(b,skin,...z)])).concat(clocks(b),stored(b)));
  await b.close()})();
 
 // 現在就喝：每個計時都有整塊的開始鈕、連點不跳步、倒水等人、離開後能接著沖
@@ -68,7 +68,7 @@ async function guide(b,skin,W,H,t,bot){
   await p.addInitScript(([s,l])=>{window.__beep=0;const o=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){window.__beep++;return o.call(this)};
     window.Native={load:()=>localStorage.getItem('__disk')||JSON.stringify({skin:s,logs:l}),save:t=>localStorage.setItem('__disk',t)};for(const n of ['scanStop','keepOn','keepPhotos','checkUpdate'])Native[n]=()=>{}},[skin,logs]);
   await p.clock.install({time:new Date(at+9e7)});await p.goto(url);const inset=()=>p.evaluate(([t,b])=>fromNative('insets',{t,b}),[t,bot]);await inset();
-  const h=()=>p.locator('h2').first().innerText(),run=s=>p.clock.runFor(s*1e3),beeps=()=>p.evaluate(()=>__beep),done=()=>p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('__disk')).logs).length);
+  const h=()=>p.locator('h2').first().innerText(),run=async s=>{if(s>30)await p.clock.fastForward((s-1)*1e3),s=1;await p.clock.runFor(s*1e3)},beeps=()=>p.evaluate(()=>__beep),done=()=>p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('__disk')).logs).length);
   // 不用捲、不小於 20px、字沒被切，最下面整塊都是同一個按鈕或倒數
   const good=(want,m)=>p.evaluate(w=>{const D=document.documentElement,g=document.querySelector('.go-step'),f=document.querySelector('.acts').lastElementChild,r=f.getBoundingClientRect();
     if(D.scrollHeight>innerHeight||D.scrollWidth>innerWidth||g.scrollHeight>g.clientHeight+1||r.left||r.width!==innerWidth||Math.abs(r.bottom-innerHeight)>1||r.height<76)return false;
@@ -196,4 +196,62 @@ async function front(p,{skin,shot,h,W,H}){
   await p.route('**/photos/gone.jpg',r=>r.abort());await p.evaluate(()=>fromNative('import',JSON.stringify({app:'drip-guide',logs:{q4:{id:'q4',name:'照片不見了',photo:'gone.jpg',at:Date.now()}}})));
   await p.waitForFunction(()=>document.querySelector('[data-id=q4] span.face'));await cell('q4').click();await p.waitForFunction(()=>document.querySelector('.one span.face'));ok(await link('q4').innerText()==='拍照片','照片檔不見的紀錄可以重拍');
   await p.click('[data-a=again][data-id=q4]');await p.waitForFunction(()=>!document.querySelector('.shot img'));ok(await inView(p.locator('#snap')),'確認頁的照片檔不見了，還有拍照按鈕');
+}
+
+/* ---------- 手沖 ---------- */
+const BAG={name:'範例水洗',shop:'範例店家',roast:'中焙',dose:15,roasted:'2026-12-10',iced:false,how:'hand',mill:'c2',base:21,into:'pot'};
+async function phone(b,{skin='a',W=360,H=792,t=41,bot=16,disk={}},name){
+  const c=await b.newContext({viewport:{width:W,height:H},timezoneId:'Asia/Taipei',locale:'zh-TW',colorScheme:'light',isMobile:true,hasTouch:true}),p=await c.newPage(),at=+new Date('2026-12-28T09:00:00+08:00');p.setDefaultTimeout(5000);p.on('pageerror',e=>ok(false,name+' 程式錯誤 '+e.message));
+  await p.addInitScript(d=>{window.Native={load:()=>localStorage.d||JSON.stringify(d),save:t=>localStorage.d=t,savePhoto:()=>''};for(const n of ['scanStart','scanStop','keepOn','keepPhotos','checkUpdate'])Native[n]=()=>{}},{skin,savedAt:at,...disk});
+  await p.clock.install({time:new Date(at)});await p.goto(url);const inset=()=>p.evaluate(([t,b])=>fromNative('insets',{t,b}),[t,bot]);await inset();
+  const run=async s=>{if(s>=30)await p.clock.fastForward((s-1)*1e3),s=1;await p.clock.runFor(s*1e3)};
+  return{c,p,at,run,inset,tap:async(q,o)=>{await run(.45);await p.click(q,o)},h:async()=>(await p.locator('h2').first().innerText()).replace(/\n/g,''),data:()=>p.evaluate(()=>JSON.parse(localStorage.d)),logs:async()=>Object.values((await p.evaluate(()=>JSON.parse(localStorage.d))).logs)};
+}
+const fitScreen=p=>p.evaluate(()=>{const D=document.documentElement,g=document.querySelector('.guide .go-step');return D.scrollWidth<=innerWidth&&(!g||D.scrollHeight<=innerHeight&&g.scrollHeight<=g.clientHeight+1)&&[...document.querySelectorAll('#app *')].filter(e=>!e.closest('svg')&&[...e.childNodes].some(n=>n.nodeType===3&&n.data.trim())).every(e=>[20,32,96].includes(parseFloat(getComputedStyle(e).fontSize)))});
+// 從第一次設定磨豆機走到評分，四種磨法、冰的熱的、壺和杯子都走過；每一步不用捲、照順序、沒有漏拿東西
+async function bean(b,skin,W,H,t,bot){
+  const tag=`（${skin} ${W}x${H}）`,GEAR=[['冰，手搖',true,['g-how-hand','g-mill-c2','g-base-ok','g-into-pot']],['熱，電動不在名單',false,['g-how-elec','g-mill-',4,'g-base-ok','g-into-mug']],['冰，刀片',true,['g-how-blade','g-into-mug']],['熱，磨好的粉',false,['g-how-pre','g-into-pot']],['冰，一圈一圈數',true,['g-how-hand','g-mill-q2','g-into-pot']],['熱，不知道刻度',false,['g-how-hand','g-mill-','g-base-no','g-into-mug']]];
+  await Promise.all(GEAR.map(async([name,iced,path])=>{
+    const {c,p,tap,run,h,logs,data}=await phone(b,{skin,W,H,t,bot},name+tag);let fit=true;const see=[],check=async()=>{if(!await fitScreen(p)){fit=false;console.error('  太擠：'+await h())}};
+    await tap('#goIce2');await check();await tap('#selfBean');ok(await h()==='用什麼磨豆子？','第一次用咖啡豆先問磨豆機：'+name+tag);
+    for(const x of path){await check();if(typeof x==='number')await p.fill('#c-base',String(x));else await tap('#'+x)}
+    ok(await h()==='填一下袋子上的字','器材問完接著填豆子：'+name+tag);await p.fill('#c-name','範例水洗');await p.selectOption('#c-roast','中焙');await check();
+    ok(await p.evaluate(()=>['pourIce','pourHot'].every(i=>{const r=document.getElementById(i).getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1&&r.height>=100})),'冰的熱的一直看得到：'+name+tag);await tap(iced?'#pourIce':'#pourHot');
+    for(let i=0;i<40;i++){await run(.45);const e=p.locator('.acts > :last-child');if(!await e.count())break;const id=await e.getAttribute('id'),x=await h();await check();see.push(x);if(id==='run'){for(let j=0;j<60&&await h()===x;j++)await run(j?5:1)}else await e.click()}
+    ok(fit,'每一步都不用捲、字夠大：'+name+tag);const at=w=>see.findIndex(x=>x.includes(w)),want=[iced?'冰塊':'','濾紙放進濾杯','現在煮水','用熱水沖濕濾紙','水倒掉','咖啡粉倒進濾紙','打開水壺蓋子','磅秤按歸零','先倒到','最後倒到','等咖啡滴完','可以喝了'].filter(Boolean).map(at);
+    ok(want.every((x,i)=>x>=0&&(!i||x>want[i-1])),'順序對，煮水前東西都好了：'+name+tag);
+    const l=(await logs())[0];ok(await h()==='好喝嗎？'&&l.mode==='hand'&&l.iced===iced&&l.secs>60&&l.secs<200&&(await data()).gear.how===l.how,'記下做法、磨豆機和滴完的時間：'+name+tag);
+    await tap('#r-bad');await tap('#w-bitter');await run(.5);ok(await p.evaluate(()=>document.documentElement.scrollHeight<=innerHeight)&&(await p.innerText('.next')).includes('下次泡這包'),'說清楚下次改什麼，不用捲：'+name+tag);await c.close()}));
+}
+// 倒水的時間：晚按、退回、離開、關掉、鎖螢幕
+function clocks(b){
+  const go=async(name,f)=>{const x=await phone(b,{disk:{gear:{how:'hand',mill:'c2',base:21,into:'pot'},state:{v:'edit',mode:'hand',c:BAG}}},name),{p,tap,run,h}=x;await tap('#pourHot');
+    for(let i=0;i<30&&!(await h()).startsWith('先倒到');i++){await run(.45);const e=p.locator('.acts > :last-child'),id=await e.getAttribute('id');if(id==='run'){await run(400);if(await p.locator('#reboil').count())await tap('#next')}else await e.click()}
+    x.pour=async s=>{await tap('#start');await run(s+.6)};x.secs=async()=>(await x.logs())[0].secs;await f(x);await x.c.close()},three=async x=>{await x.pour(45);await x.pour(45);await x.pour(30)};
+  return[
+  go('正常',async x=>{await three(x);ok(await x.h()==='等咖啡滴完','三次倒完自動數滴完的時間');await x.run(45);const c=await x.p.innerText('#clock');await x.tap('#drained');const t=await x.secs();ok(t>=162&&t<=170&&/^2:4/.test(c),`時間正常 ${t} ${c}`);ok(await x.h()==='倒進杯子，可以喝了','滴完才叫人喝');await x.tap('#back');ok(await x.h()==='等咖啡滴完'&&await x.p.locator('#next').count()===1,'退回滴完那步不會卡住');await x.tap('#next');ok(await x.secs()===t,'退回再按，時間不變')}),
+  go('第一次倒之前拖很久',async x=>{await x.run(600);await three(x);await x.run(45);await x.tap('#drained');const t=await x.secs();ok(t>=162&&t<=170,'第一次倒水才開始算 '+t)}),
+  go('晚一點才按',async x=>{await x.pour(45);await x.run(20);await x.pour(45);await x.run(15);await x.pour(30);await x.run(45);await x.tap('#drained');const t=await x.secs();ok(t>=162&&t<=170,'晚按的時間不算進去 '+t)}),
+  go('拖太久',async x=>{await x.pour(45);await x.run(180);await x.pour(45);await x.pour(30);await x.run(45);await x.tap('#drained');ok(await x.secs()===0,'拖太久，那杯的時間不採用')}),
+  go('退回重倒',async x=>{await x.pour(45);await x.tap('#start');await x.run(10);await x.tap('#back');ok((await x.h()).startsWith('再倒到'),'退回同一次');await x.pour(45);await x.pour(30);await x.tap('#back');ok((await x.h()).startsWith('最後倒到'),'滴完那步退回第三次');await x.pour(30);await x.run(45);await x.tap('#drained');ok((await x.logs()).length===1,'重倒不會多一筆')}),
+  go('倒水中被關掉',async x=>{await x.pour(45);await x.tap('#start');await x.run(5);await x.p.reload();await x.run(41);await x.pour(30);await x.run(45);await x.tap('#drained');const t=await x.secs();ok(t>=162&&t<=170,'重開後時間接著算 '+t)}),
+  go('滴水中被關掉',async x=>{await three(x);await x.run(10);await x.p.reload();ok(await x.h()==='等咖啡滴完','回到滴完那步');await x.run(30);await x.tap('#drained');ok(await x.secs()===0,'人不在，時間不採用')}),
+  go('滴水中離開',async x=>{await three(x);await x.tap('#quit');await x.run(60);await x.tap('#resume');await x.tap('#drained');ok(await x.secs()===0,'離開過，時間不採用')}),
+  go('滴太久',async x=>{await three(x);await x.run(160);ok(await x.h()==='滴太久了','滴太久會換提示');await x.tap('#drained');ok(await x.secs()>270,'還是記下時間')})];
+}
+// 存檔、調整、分開濾掛和豆子
+function stored(b){
+  const at=+new Date('2026-12-26T09:00:00+08:00'),done={status:'done',at},gear={how:'hand',mill:'c2',base:21,into:'pot'};
+  const old={app:'drip-guide',v:1,drink:'07:30',skin:'a',look:'album',logs:{i:{id:'i',name:'範例水洗',shop:'',roast:'中焙',dose:10,ratio:15,temp:90,baseRatio:15,photo:'',miss:[],...done,mode:'ice',out:0,rate:'good',why:'',note:'舊的'},c:{id:'c',name:'範例冷泡',shop:'',roast:'',dose:10,ratio:14,temp:90,baseRatio:15,photo:'',miss:[],at:at-1e6,mode:'cold',status:'done',out:0,rate:'ok',why:'weak',note:''}}};
+  const hand={...BAG,id:'h',mode:'hand',...done,ratio:16,temp:91,fine:0,secs:165,rate:'bad',why:'bitter'};
+  return[(async()=>{const {c,p,data}=await phone(b,{disk:old},'舊存檔');await p.click('#tab1');const d=await data();const sort=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));ok(Object.keys(old.logs).every(k=>sort(d.logs[k])===sort(old.logs[k])),'舊紀錄一字不差');
+    await p.evaluate(m=>fromNative('import',JSON.stringify(m)),{...old,gear,logs:{h:hand}});const e=await data();ok(e.logs.h.grind===21&&e.logs.h.secs===165&&e.logs.h.roasted==='2026-12-10'&&e.gear.mill==='c2','手沖的紀錄和磨豆機跟著備份走');await c.close()})(),
+  (async()=>{const x=await phone(b,{disk:{gear,logs:{h:hand,i:old.logs.i}}},'調整'),{c,p,tap,h,run}=x;await tap('#goIce2');const t=await p.innerText('.again');ok(t.includes('咖啡豆，上次不好喝')&&t.includes('濾掛包，上次好喝'),'同名的濾掛和豆子分開列');
+    await tap('[data-a=use][data-id=h]');const n=await p.innerText('.note');ok(n.includes('21 格')&&n.includes('20 格')===false&&n.includes('22 格')&&n.includes('磨粗一點'),'太苦就磨粗一格，說清楚從多少改成多少');
+    await tap('#pourHot');await tap('#next');await tap('#short');ok(await h()==='再泡這包','豆子不夠可以改克數');await p.fill('#c-dose','12');ok((await p.innerText('#pourHot')).includes('190g'),'水跟著重算');await tap('#pourHot');await tap('#next');ok((await h()).includes('12g'),'用新的克數');await tap('#next');ok(await h()==='調到 22 格'&&(await p.innerText('.guide')).includes('上次用在 21 格'),'有改刻度才叫人調');
+    await tap('#quit');await tap('#goIce2');await tap('[data-a=use][data-id=i]');ok(await p.inputValue('#c-dose')==='10'&&await p.locator('#c-ratio').count()===1,'濾掛還是原本的確認頁');await tap('#begin');ok((await p.innerText('.kit')).includes('3 顆，共 60g')&&await h()==='先準備好這些','濾掛流程沒變');await c.close()})(),
+  (async()=>{const {c,p,tap,h,run}=await phone(b,{disk:{gear}},'掃豆袋');await tap('#goIce2');await tap('#kindBean');const see=t=>p.evaluate(t=>fromNative('lines',t.split('\n').map(t=>({t,h:20}))),t);for(let i=0;i<2;i++)await see('巴西 喜拉朵 454g\n深焙\n烘焙日期 2026/12/10\nNT$800');await tap('#done');
+    ok(await p.inputValue('#c-name')==='巴西 喜拉朵'&&await p.inputValue('#c-roast')==='深焙'&&await p.inputValue('#c-roasted')==='2026-12-10'&&await p.inputValue('#c-dose')==='15','掃豆袋：名稱、焙度、烘豆日，整包重量不當成一杯');ok((await p.innerText('#pourHot')).includes('85 度'),'深焙水溫比較低');
+    await tap('#gear');await tap('#g-how-pre');await tap('#g-into-mug');ok(await p.inputValue('#c-name')==='巴西 喜拉朵','換器材回來，填的還在');await tap('#gear');await p.evaluate(()=>onBack());ok(await h()==='我讀到這些，對嗎？','器材頁按返回回到確認頁');
+    await p.evaluate(()=>onBack());await tap('#kindBean');for(let i=0;i<2;i++)await see('濾掛咖啡 10入\n中焙');await tap('#done');ok((await p.innerText('.note')).includes('濾掛包'),'掃到濾掛會提醒');await c.close()})()];
 }

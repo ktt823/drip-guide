@@ -260,3 +260,39 @@ button.foot:active{background-image:linear-gradient(#0000001f,#0000001f)}button.
 [data-skin=b] .foot.tick{background:#fff}[data-skin=b] .foot.run{background:linear-gradient(90deg,#fff var(--p),#efe6cd 0)}
 .kit{margin:0;display:grid;gap:4px}.kit div{display:grid;grid-template-columns:6.2em 1fr;padding:5px 0;border-bottom:2px solid #2b221e22}.kit dt{font-weight:900}.kit dd{margin:0}
 @media(max-height:740px){.guide .txt{gap:6px}.kit{gap:0}.kit div{padding:3px 0}.foot{min-height:76px}.foot:last-child{min-height:calc(76px + var(--sb))}.foot.tick,.foot.run{min-height:calc(116px + var(--sb))}.foot.run:not(:last-child){min-height:108px}.guide .go-step{gap:8px;padding-bottom:10px}}
+
+/* ---------- 手沖和磨豆 ---------- 貼在 style.css 最後面 */
+/* 熱的用暖米色，冰的用原本的淡藍，一看就知道這次沖哪一種 */
+:root{--warm:light-dark(#d9c4b0,#4d3f36);--warmInk:light-dark(#2b221e,#f3ece5)}[data-skin=b]{--warm:#c9b483;--warmInk:#2b221e}
+.warm{background:var(--warm);color:var(--warmInk)}[data-skin=b] .guide.warm,[data-skin=b] .step.warm{background:#dccb9c}
+/* 首頁上半的圖多了濾杯，左邊本來空著，圖可以比較寬 */
+@media(max-width:640px){.home .ice>svg{aspect-ratio:368/190;max-width:100%;margin-bottom:0}}
+/* 選哪一種、問器材：跟評分一樣，一個答案一整塊 */
+.q-ice{--kb:var(--ice);--ki:var(--iceInk)}.q-warm{--kb:var(--warm);--ki:var(--warmInk)}.q-dark{--kb:light-dark(#4b3b33,#2b221e);--ki:#f3ece5}
+[data-skin=b] .q-ice{--kb:#efe6cd;--ki:#2b221e}[data-skin=b] .q-warm{--kb:#b39c72;--ki:#2b221e}[data-skin=b] .q-dark{--kb:#4a3a32;--ki:#dccb9c}
+.q-dark:active{background-image:linear-gradient(#ffffff1f,#ffffff1f)}
+.pickrate{grid-template-rows:auto auto 1fr}.pickrate .bands{grid-auto-rows:minmax(168px,23vh)}.pickrate .bands .band:last-child{padding-bottom:14px}.pickrate .bands .band:last-child svg{bottom:14px;height:calc(100% - 28px)}
+.pickrate .band svg,.gear .band svg{right:var(--px)}.pickrate .band .hint,.gear .band .hint{max-width:58%}
+/* 喝過的：整排都能點，點了直接到確認頁 */
+.again{padding:14px 0 var(--sb)}.again>p{padding:0 var(--px) 4px;font-weight:900}
+.row{display:grid;grid-template-columns:60px minmax(0,1fr) 20px;gap:14px;align-items:center;width:100%;padding:10px var(--px);border-radius:0;text-align:start;line-height:1.35}.row:active{background:#0000001f}
+.row+.row,.row+.self{border-top:2px solid light-dark(#2b221e22,#f3ece533)}.row .face{width:60px;height:72px;border-radius:10px}[data-skin=b] .row .face{border-radius:0}.row .face svg{display:block;width:90%}
+.row::after,.rowlink::after,.half b::after{content:"";width:11px;height:11px;border:solid currentColor;border-width:4px 4px 0 0;transform:rotate(45deg)}.row b.nm{-webkit-line-clamp:1}.row span span{display:block}
+.self{padding:14px var(--px) 0}.self b{display:block}.selfs{display:grid;grid-template-columns:1fr 1fr;margin:8px calc(-1*var(--px)) 0}.selfs button{border-radius:0;min-height:72px;padding:0 var(--px);text-align:start;font-weight:900;background:var(--kb);color:var(--ki)}
+/* 豆子的確認頁：最下面兩塊固定不動，選冰的熱的就等於開始 */
+.sum.six{grid-template-columns:repeat(3,1fr)}
+.gear.into .band svg{max-height:180px}
+.beanform{--paper:light-dark(#f4eee6,#241c18);background:var(--paper);color:light-dark(#2b221e,#f3ece5);padding-bottom:0;grid-template-rows:auto 1fr auto}.beanform .main.form{padding-bottom:20px;margin-inline:auto}[data-skin=b] .beanform{background:#dccb9c;color:#2b221e}[data-skin=b] .beanform .half.q-warm{--kb:#4a3a32;--ki:#dccb9c}.beanform .note{background:#8883}.beanform .shot svg{max-width:150px}
+.rowlink{display:flex;align-items:center;justify-content:space-between;gap:14px;width:calc(100% + 2*max(16px,4vw));margin-inline:calc(-1*max(16px,4vw));padding:12px calc(max(16px,4vw) + 6px) 12px max(16px,4vw);border-radius:0;background:#8884;text-align:start;min-height:72px}.rowlink b,.rowlink span span{display:block}[data-skin=b] .rowlink{border-radius:0}
+.halves{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;margin:0 calc(-1*max(16px,4vw))}.half{border-radius:0;text-align:start;padding:14px max(16px,4vw) calc(14px + var(--sb));background:var(--kb);color:var(--ki);min-height:calc(124px + var(--sb));display:flex;flex-direction:column;justify-content:center;align-items:flex-start;line-height:1.4}
+.half b{font:900 var(--head)/1.25 Head,sans-serif;white-space:nowrap}.half b::after{display:inline-block;margin-left:8px;transform:translateY(-4px) rotate(45deg)}.half:active{background-image:linear-gradient(#0000001f,#0000001f)}.half:focus-visible,.row:focus-visible,.rowlink:focus-visible,.selfs button:focus-visible{outline-offset:-8px;outline-color:currentColor}
+/* 外觀 B 沒有克數的步驟，用一個大字代替圖 */
+[data-skin=b] .go-step .lcd small{font-size:var(--head);letter-spacing:0;margin-left:6px}
+.face.warm svg{overflow:visible}
+[data-skin=b] .row .face.ice{background:#efe6cd}
+@media(max-height:740px){[data-skin=b] .gear:not(.into) .hint{display:none}.pickrate .bands{grid-auto-rows:minmax(116px,20vh)}.half{min-height:calc(104px + var(--sb))}.pickrate .hint{display:none}}
+.q-pale{--kb:light-dark(#dfd4c8,#3a322d);--ki:light-dark(#2b221e,#f3ece5)}[data-skin=b] .q-pale{--kb:#efe6cd;--ki:#2b221e}[data-skin=b] .hows .q-ice{--kb:#c3aa6c}
+[data-skin=b] .hows .band,[data-skin=b] .pickrate .band{justify-content:flex-end}
+.gear.mills{grid-template-rows:auto minmax(0,1fr) auto;height:100vh}.mills .again{overflow-y:auto;padding:0}.mills .row{grid-template-columns:minmax(0,1fr) 20px;min-height:64px}
+.gear.base{grid-template-rows:auto 1fr auto}.base label{display:grid;gap:4px;padding:8px var(--px)}.base .fld{font:900 var(--big)/1.2 Head,sans-serif;border-width:0 0 3px;border-radius:0;padding:0}
+.gear .band .hint,.hows .band .hint{max-width:56%}

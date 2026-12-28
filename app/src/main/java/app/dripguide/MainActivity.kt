@@ -324,7 +324,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun install() = runOnUiThread { openInstaller() }
 
         @JavascriptInterface
-        fun exportLogs() = runOnUiThread { saveTo.launch("濾掛紀錄-${LocalDate.now()}.zip") }
+        fun exportLogs() = runOnUiThread { saveTo.launch("咖啡紀錄-${LocalDate.now()}.zip") }
 
         @JavascriptInterface
         fun importLogs() = runOnUiThread { openFrom.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "text/*", "application/octet-stream")) }

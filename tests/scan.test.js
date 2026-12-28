@@ -12,3 +12,15 @@ T('英文','LIGHT ROAST 10 g Ratio 1:15.5 93°C',{dose:10,ratio:15.5,temp:93,roa
 T('medium light','Medium-Light Roast',{roast:'淺中焙'});
 T('度數','水溫88~92度',{temp:90});
 test('要看到兩次才鎖定，偶爾讀錯不影響',()=>{const k=Scan.tracker();k.add([{t:'10g',h:9},{t:'果丁丁',h:40}]);eq(k.get().dose,null);k.add([{t:'10g',h:9},{t:'果丁丁',h:40}]);k.add([{t:'16g',h:9}]);eq(k.get().dose,10);eq(k.names(),['果丁丁'])});
+
+// 咖啡豆的袋子：整包重量不是一杯的克數，時間表不是粉水比
+const B=(name,text,want)=>test('豆袋：'+name,()=>{const p=Scan.parse(text,true);eq(Object.fromEntries(Object.keys(want).map(k=>[k,p[k]])),want)});
+B('半磅日曬','衣索比亞 耶加雪菲 日曬\n烘焙度：中淺\n海拔 1800-2000m\n淨重 227g\n烘焙日期 2026/12/10\nNT$ 450',{dose:null,ratio:null,temp:null,roast:'淺中焙',roasted:'2026-12-10'});
+B('水洗不是水量','哥倫比亞 薇拉 水洗 227g\n中焙\n建議粉量 15g 水溫 90°C',{dose:15,ratio:null,temp:90,roast:'中焙',kind:'bean'});
+B('分段時間表','肯亞 AA\n淺焙 200g\n咖啡粉 15g 水量 240g\n0:00 悶蒸 30g\n0:30 注水至 120g\n1:15 注水至 240g\n2:15 完成',{dose:15,ratio:16});
+B('烘豆溫度','台灣 古坑\n入豆溫 180度 一爆 195度 下豆溫 98度\n淺中焙 227g',{temp:null,roast:'淺中焙'});
+B('試飲包和民國日期','試飲包 咖啡豆 20g\n印尼 曼特寧 深焙\n烘焙日 115.12.20',{dose:null,roasted:'2026-12-20',roast:'深焙'});
+B('營養標示','阿里山 蜜處理 中焙\n重量 半磅(227公克)\n每份 10公克 本包裝含22份',{dose:null,roast:'中焙'});
+B('分不出月日就不猜','Whole Bean 8oz / 227g\nRoasted on 12.10.2026\nBrew 1:16 93C',{roasted:null,ratio:16,temp:93,kind:'bean'});
+B('盒裝濾掛認得出來','濾掛咖啡 10入\n10g x 10包 淨重100g\n中焙 熱水 150ml',{kind:'drip'});
+test('豆袋名稱切掉重量，不收價格和海拔',()=>{const k=Scan.tracker(true),L='巴西 喜拉朵 一磅 454g\n深焙\n海拔 1200m\nNT$800'.split('\n').map(t=>({t,h:20}));k.add(L);k.add(L);eq(k.names(),['巴西 喜拉朵'])});
